@@ -1,5 +1,6 @@
 """상담이력 초안 도우미. 로컬 실행용, 원본 음원 영구 저장 없음."""
 import asyncio
+import ast
 import base64
 import json
 import os
@@ -49,7 +50,7 @@ def check_public_config():
 
 @app.get('/healthz')
 def health():
-    return {'status':'ok','version':'1.1'}
+    return {'status':'ok','version':'1.1','build':'transcript-fix-1'}
 
 
 class LoginRequest(BaseModel):
@@ -126,24 +127,64 @@ def glossary_hint():
 
 
 def normalize_transcript(text: str) -> str:
-    """Unwrap known text envelopes without treating JSON keys as speaker labels."""
-    text=text.strip()
-    if text.startswith('```'):
-        text=re.sub(r'^```(?:json|text)?\s*','',text,flags=re.I)
-        text=re.sub(r'\s*```$','',text).strip()
-    for _ in range(3):
-        if not text.startswith(('{','[','"')): break
-        try: obj=json.loads(text)
-        except ValueError: raise HTTPException(502,'전사 응답이 깨진 JSON 형태입니다. 짧은 음원으로 다시 확인해 주세요. (TRANSCRIPT_FORMAT)')
-        if isinstance(obj,str): text=obj.strip(); continue
-        if isinstance(obj,dict):
-            value=next((obj[k] for k in ('transcription','transcript','text') if isinstance(obj.get(k),str)),None)
-            if value is not None: text=value.strip(); continue
-        raise HTTPException(502,'전사에서 대화 텍스트를 찾지 못했습니다. (TRANSCRIPT_FORMAT)')
-    text=text.replace('\r\n','\n').strip()
-    if not text or len(text)>45000:
+    """Read common envelopes without inventing text or confusing annotations with JSON."""
+    error='전사 응답에서 대화 텍스트를 읽지 못했습니다. 음원 길이 때문이라고 판단할 수는 없습니다. (TRANSCRIPT_FORMAT)'
+    if not isinstance(text,str) or not text.strip() or len(text)>60000:
         raise HTTPException(502,'전사 결과가 비어 있거나 너무 깁니다. (TRANSCRIPT_LENGTH)')
-    return text
+
+    def unpack(obj, depth=0):
+        if depth>5: raise ValueError()
+        if isinstance(obj,str): return obj
+        if isinstance(obj,list):
+            if not obj: raise ValueError()
+            return '\n'.join(unpack(turn,depth+1) for turn in obj)
+        if isinstance(obj,dict):
+            for key in ('transcription','transcript','segments','utterances','dialogue','dialog','text'):
+                if key in obj:
+                    value=unpack(obj[key],depth+1)
+                    speaker=obj.get('speaker',obj.get('speaker_id',obj.get('role')))
+                    if speaker is not None:
+                        label=str(speaker).strip().replace('\n',' ')
+                        if not label or len(label)>30: raise ValueError()
+                        if not re.match(r'^(?:화자|speaker|상담|고객|직원)',label,re.I): label='화자 '+label
+                        return label+': '+value
+                    return value
+        raise ValueError()
+
+    value=text.strip()
+    for _ in range(5):
+        fence=re.fullmatch(r'```(?:json|text|plaintext)?\s*\n?(.*?)\n?```',value,re.S|re.I)
+        if fence: value=fence.group(1).strip()
+        # [겹침] and [확인 불가] are plain-text annotations, not JSON arrays.
+        structured=bool(re.match(r"^(?:\{\s*[\"']|\[\s*[\{\"']|\"|')",value))
+        if not structured: break
+        obj=None; parsed=False
+        try:
+            obj=json.loads(value,strict=False); parsed=True
+        except (ValueError,TypeError):
+            try:
+                obj=ast.literal_eval(value); parsed=True
+            except (ValueError,SyntaxError,TypeError,RecursionError): pass
+        if not parsed:
+            # Recover only an intact string with a missing outer closing brace.
+            match=re.match(r'^\{\s*"(?:transcription|transcript|text)"\s*:\s*',value)
+            if match:
+                try:
+                    obj,end=json.JSONDecoder(strict=False).raw_decode(value[match.end():])
+                    tail=value[match.end()+end:].strip()
+                    parsed=isinstance(obj,str) and tail in ('','}')
+                except (ValueError,TypeError): pass
+        if not parsed: raise HTTPException(502,error)
+        try: updated=unpack(obj).strip()
+        except (ValueError,TypeError,RecursionError): raise HTTPException(502,error)
+        if updated==value: break
+        value=updated
+    if re.match(r"^\{\s*[\"']",value): raise HTTPException(502,error)
+    value=re.sub(r'\\n(?=(?:화자\s*[^:\n]{0,20}|[Ss]peaker\s*[^:\n]{0,20}|상담원|고객|직원)\s*[:：])','\n',value)
+    value=value.replace('\r\n','\n').strip()
+    if not value or len(value)>45000:
+        raise HTTPException(502,'전사 결과가 비어 있거나 너무 깁니다. (TRANSCRIPT_LENGTH)')
+    return value
 
 
 def normalize_audio(data: bytes) -> bytes:
