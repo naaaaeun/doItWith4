@@ -55,7 +55,7 @@ class AudioQualityTests(unittest.TestCase):
 
     def test_silence_blocks_paid_api(self):
         with patch('app.transcription_call',new_callable=AsyncMock) as paid:
-            r=TestClient(app).post('/api/transcribe',content=to_wav(np.zeros(16000)),headers={'x-consent':'true','x-audio-extension':'.wav'})
+            r=TestClient(app).post('/api/transcribe',content=to_wav(np.zeros(16000)),headers={'x-consent':'true','x-audio-extension':'.wav','x-transcription-mode':'text'})
         self.assertEqual(r.status_code,400);self.assertIn('AUDIO_SILENCE',r.json()['detail']);paid.assert_not_called()
 
     def test_noise_profile_finite_same_length_and_peak_safe(self):
@@ -78,7 +78,7 @@ class AudioQualityTests(unittest.TestCase):
 
     def test_invalid_profile_rejected_before_paid_api(self):
         with patch('app.transcription_call',new_callable=AsyncMock) as paid:
-            r=TestClient(app).post('/api/transcribe',content=tone(),headers={'x-consent':'true','x-audio-extension':'.wav','x-audio-profile':'delete-speakers'})
+            r=TestClient(app).post('/api/transcribe',content=tone(),headers={'x-consent':'true','x-audio-extension':'.wav','x-transcription-mode':'text','x-audio-profile':'delete-speakers'})
         self.assertEqual(r.status_code,400);paid.assert_not_called()
 
 
@@ -86,8 +86,8 @@ class TranscriptionContractTests(unittest.TestCase):
     def test_verbatim_response_not_rewritten_or_given_fake_speaker(self):
         original='1966년 11월 11일은 아니고요.\n41개월 납부 안 했어요.'
         with patch('app.transcription_call',new_callable=AsyncMock,return_value={'text':original}) as paid, patch('app.api_call',new_callable=AsyncMock) as summary:
-            r=TestClient(app).post('/api/transcribe',content=tone(),headers={'x-consent':'true','x-audio-extension':'.wav'})
-        self.assertEqual(r.status_code,200);self.assertEqual(r.json()['transcript'],original)
+            r=TestClient(app).post('/api/transcribe',content=tone(),headers={'x-consent':'true','x-audio-extension':'.wav','x-transcription-mode':'text'})
+        self.assertEqual(r.status_code,200);self.assertEqual([s['text'] for s in r.json()['segments']],original.splitlines())
         self.assertTrue(r.json()['review_items']);self.assertIn('audio_quality',r.json())
         paid.assert_awaited_once();summary.assert_not_called()
 

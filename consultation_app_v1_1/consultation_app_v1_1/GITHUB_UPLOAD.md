@@ -1,5 +1,3 @@
-# GitHub 업로드
+# v1.3 배포
 
-v1.2는 [V1_2_BRANCH_TEST.md](V1_2_BRANCH_TEST.md)의 순서로 진행하세요.
-기존 main을 유지하고 test/v1.2-asr 브랜치에 전체 앱 내용을 덮어쓰며, ZIP 내부 폴더명 consultation_app_v1_1은 기존 경로 유지를 위한 이름입니다.
-실제 API 키·접근 코드·음원·.venv·.data는 올리지 마세요.
+[V1_3_DEPLOY.md](V1_3_DEPLOY.md)의 순서로 test/v1.3-speakers 브랜치에서 확인하세요. ZIP 내부 consultation_app_v1_1 경로는 기존 서버 설정을 유지하기 위한 이름입니다. 화면과 코드는 v1.3입니다.

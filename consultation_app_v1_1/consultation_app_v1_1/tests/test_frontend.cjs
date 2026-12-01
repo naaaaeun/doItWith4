@@ -1,65 +1,51 @@
-// Lightweight DOM regression checks. This does not replace browser/microphone testing.
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
 const ids=new Map();
 class Element{
- constructor(tag='div'){this.tagName=tag;this.children=[];this.value='';this.checked=false;this.disabled=false;this.textContent='';this.files=[];this.classList={toggle(){},add(){},remove(){}};}
+ constructor(tag='div'){this.tagName=tag;this.children=[];this.value='';this.checked=false;this.disabled=false;this.hidden=false;this.textContent='';this.classList={toggle(){},add(){},remove(){}};}
  set id(v){this._id=v;ids.set(v,this)}get id(){return this._id}
  append(...items){this.children.push(...items)}replaceChildren(...items){this.children=[...items]}
  querySelectorAll(tag){return this.children.flatMap(x=>x instanceof Element?[...(x.tagName===tag?[x]:[]),...x.querySelectorAll(tag)]:[])}
- addEventListener(name,fn){this['on'+name]=fn}pause(){}load(){}removeAttribute(name){delete this[name]}scrollIntoView(){}select(){}click(){return this.onclick?.()}
+ setAttribute(name,value){this[name]=value}removeAttribute(name){delete this[name]}
+ addEventListener(name,fn){this['on'+name]=fn}pause(){}load(){}play(){return Promise.resolve()}scrollIntoView(){}select(){}click(){return this.onclick?.()}
 }
-for(const match of fs.readFileSync('static/index.html','utf8').matchAll(/id="([^"]+)"/g)){const e=new Element();e.id=match[1]}
-ids.get('demo').checked=true;
-const steps=[new Element(),new Element(),new Element()];let pending=null,stopCount=0,lastAudioConstraints=null,lastRequest=null;
-const track={stop(){stopCount++}};
-class FakeRecorder{
- static isTypeSupported(){return true}
- constructor(){this.state='inactive';this.mimeType='audio/webm'}start(){this.state='recording'}stop(){this.state='inactive';this.onstop?.()}
-}
-const sandbox={console,Blob,AbortController,URL,Date,Map,Set,JSON,encodeURIComponent,setTimeout,clearTimeout,setInterval:()=>1,clearInterval:()=>{},MediaRecorder:FakeRecorder,
- document:{getElementById:id=>ids.get(id),createElement:tag=>new Element(tag),createTextNode:text=>text,querySelectorAll:()=>steps},
- navigator:{mediaDevices:{getUserMedia:async constraints=>{lastAudioConstraints=constraints;return {getTracks:()=>[track]}}},clipboard:{writeText:async()=>{}}},
- window:{MediaRecorder:FakeRecorder,addEventListener(){}},
+const html=fs.readFileSync('static/index.html','utf8');for(const match of html.matchAll(/id="([^"]+)"/g)){const e=new Element();e.id=match[1]}
+const $=id=>ids.get(id);$('keepAudio').checked=true;$('browserNoise').checked=true;$('audioProfile').value='balanced';$('transcriptionMode').value='speakers';
+let authenticated=false,stops=0,lastConstraints,lastMediaOptions,lastRecorder,summaryPayload,pending=null,now=0;
+const intervals=new Map(),timeouts=new Map();let counter=0;
+class FakeDate extends Date{static now(){return now}}
+const track={stop(){stops++}};
+class Recorder{static isTypeSupported(){return true}constructor(stream,options){this.state='inactive';this.mimeType='audio/webm';lastMediaOptions=options;lastRecorder=this;}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['recording'])});this.onstop?.()}}
+const turns=[['화자 1','주 상담 안내'],['화자 2','자동이체 문의'],['화자 1','잘못 묶인 옆자리 말'],['화자 3','번호표 안내'],['화자 4','옆자리 4'],['화자 5','옆자리 5'],['화자 6','옆자리 6'],['화자 7','옆자리 7']].map(([speaker,text],id)=>({id,speaker,text,start:id,end:id+.8}));
+const fields={consultation_at:'오늘',visit_status:'확인 필요',request:'자동이체 문의',action:'안내',category:'납부',follow_up:'확인 필요',uncertainties:'확인 필요'};
+const sandbox={console,Blob,AbortController,URL,Date:FakeDate,Map,Set,JSON,encodeURIComponent,MediaRecorder:Recorder,
+ setTimeout:(fn,ms)=>{const id=++counter;timeouts.set(id,{fn,ms});return id},clearTimeout:id=>timeouts.delete(id),setInterval:(fn,ms)=>{const id=++counter;intervals.set(id,{fn,ms});return id},clearInterval:id=>intervals.delete(id),
+ document:{getElementById:id=>ids.get(id),createElement:tag=>new Element(tag),createTextNode:text=>text,querySelectorAll:()=>[new Element(),new Element(),new Element()]},
+ navigator:{mediaDevices:{getUserMedia:async options=>{lastConstraints=options;return {getTracks:()=>[track]}}},clipboard:{writeText:async()=>{}}},window:{MediaRecorder:Recorder,addEventListener(){}},
  fetch:async(url,options)=>{
-  lastRequest={url,options};
-  if(url==='/api/status')return {json:async()=>({configured:true,auth_required:false,authenticated:true})};
-  if(pending)return pending.promise;
-  if(url==='/api/transcribe')return {ok:true,json:async()=>({transcript:'화자 A: 문의\n화자 B: 답변',demo:true,warning:'데모'})};
-  return {ok:true,json:async()=>({record:{consultation_at:'확인 필요',visit_status:'본인',request:'문의',action:'안내',category:'서류',follow_up:'확인 필요',uncertainties:'없음'},demo:true})};
- }};
+ if(url==='/api/status')return {ok:true,json:async()=>({version:'1.3',auth_required:true,authenticated,configured:true,access_role:'developer'})};
+ if(url==='/api/login'){authenticated=true;return {ok:true,json:async()=>({ok:true})}};
+ if(url==='/api/transcribe'){if(pending)return pending.promise;return {ok:true,json:async()=>({segments:turns,model:'diarize',warning:'확인',audio_quality:{duration_seconds:9,gain_db:12,warnings:[]}})}};
+ if(url==='/api/summary'){summaryPayload=JSON.parse(options.body);return {ok:true,json:async()=>({record:fields,evidence:{},warnings:[]})}};
+ throw Error('unexpected endpoint');}};
 vm.createContext(sandbox);vm.runInContext(fs.readFileSync('static/app.js','utf8'),sandbox);
-const $=id=>ids.get(id);
 (async()=>{
- // Demo explicitly disables real recording and upload.
- assert.equal($('start').disabled,true);assert.equal($('audio').disabled,true);
- // Upload selection and deletion clears File input, preview URL, and linked transcript.
- $('audio').files=[Object.assign(new Blob(['sample']),{name:'sample.m4a'})];$('audio').onchange();
- assert.equal($('clearAudio').disabled,false);assert.equal($('audioPreview').hidden,false);
- $('clearAudio').click();assert.equal($('audio').value,'');assert.equal($('audioPreview').hidden,true);assert.equal($('transcript').value,'');
- // Demo flow and deletion after a generated record.
- await $('transcribe').click();assert.match($('transcript').value,/화자 A/);$('review').checked=true;$('review').onchange();await $('summarize').click();assert.match($('output').value,/민원 요지/);
- $('clearAudio').click();assert.equal($('output').value,'');assert.equal($('download').disabled,true);
- // Delete while a request is pending. A late response must never restore deleted content.
- let resolve;pending={promise:new Promise(r=>resolve=r)};const processing=$('transcribe').click();assert.equal($('reset').disabled,false);$('clearAudio').click();
- resolve({ok:true,json:async()=>({transcript:'古い内容',demo:true,warning:'late'})});await processing;pending=null;
- assert.equal($('transcript').value,'');assert.equal($('transcribe').disabled,false);
- // Failed normalization is shown separately and is not an automatic summary input.
- const originalFetch=sandbox.fetch;
- sandbox.fetch=async()=>({ok:true,json:async()=>({transcript:'',raw_response:'{"unknown":"masked response"}',needs_format_review:true,demo:false,warning:'format review'})});
- await $('transcribe').click();assert.equal($('rawBox').hidden,false);assert.match($('rawResponse').value,/masked response/);assert.equal($('transcript').value,'');
- $('review').checked=true;$('review').onchange();assert.equal($('summarize').disabled,true);
- $('reset').click();assert.equal($('rawResponse').value,'');assert.equal($('rawBox').hidden,true);sandbox.fetch=originalFetch;
- // Delete an active recording releases microphone and recorded chunks.
- $('demo').checked=false;$('demo').onchange();$('browserNoise').checked=true;$('micDevice').value='near-mic';await $('start').click();assert.equal(lastAudioConstraints.audio.deviceId.exact,'near-mic');assert.equal(lastAudioConstraints.audio.noiseSuppression,true);assert.equal(lastAudioConstraints.audio.autoGainControl,false);assert.equal($('stop').disabled,false);$('clearAudio').click();assert.ok(stopCount>0);assert.equal($('stop').disabled,true);assert.equal($('timer').textContent,'00:00');
- // Dedicated ASR plain text must not create a fake speaker from a time of day.
- $('transcript').value='오후 5:30까지 납부하지 않아도 됩니다.';$('transcript').oninput();
- assert.equal($('speakers').querySelectorAll('input').length,0);
- // Keep one recording in memory for a single-request-per-comparison workflow.
- $('keepAudio').checked=true;$('audioProfile').value='original';$('consent').checked=true;
- $('audio').files=[Object.assign(new Blob(['same recording']),{name:'compare.wav'})];$('audio').onchange();
- let requested;
- sandbox.fetch=async(url,options)=>{requested=options;return {ok:true,json:async()=>({transcript:'41개월은 아니에요.',demo:false,review_items:['41개월'],audio_quality:{duration_seconds:1,input_rms_dbfs:-43,gain_db:0,profile:'original',warnings:[]},warning:'검토'})}};
- await $('transcribe').click();assert.equal(requested.headers['X-Audio-Profile'],'original');assert.equal($('audioPreview').hidden,false);assert.match($('reviewItems').textContent,/41개월/);assert.match($('qualityReport').textContent,/original/);
- $('clearAudio').click();assert.equal($('audioPreview').hidden,true);assert.equal($('qualityReport').textContent,'');assert.equal($('reviewItems').textContent,'');
- console.log('PASS: upload removal, generated-result removal, pending-request deletion, microphone constraints/release, plain-text speaker handling, same-audio comparison');
+ await new Promise(setImmediate);
+ for(const id of ['demo','audio','download'])assert.equal(ids.has(id),false);
+ $('accessCode').value='test-only';await $('loginForm').onsubmit({preventDefault(){}});
+ const toast=[...timeouts.values()].find(t=>t.ms===3000);assert.ok(toast);toast.fn();assert.equal($('status').hidden,true);
+ $('micDevice').value='near-mic';await $('start').click();assert.equal(lastConstraints.audio.deviceId.exact,'near-mic');assert.equal(lastMediaOptions.audioBitsPerSecond,64000);
+ $('stop').click();assert.equal($('audioPreview').hidden,false);$('consent').checked=true;await $('transcribe').click();
+ assert.equal($('speakers').querySelectorAll('input').length,7);assert.equal($('segmentList').children.length,8);
+ let check=$('segmentList').children[2].children[0].children[0];check.checked=false;check.onchange();
+ assert.match($('transcript').value,/주 상담 안내/);assert.doesNotMatch($('transcript').value,/잘못 묶인/);
+ const side=$('speakers').querySelectorAll('input').find(x=>x.value==='화자 4');side.checked=false;side.onchange();
+ $('review').checked=true;$('review').onchange();await $('summarize').click();
+ assert.match(summaryPayload.transcript,/주 상담 안내/);assert.doesNotMatch(summaryPayload.transcript,/잘못 묶인|옆자리 4/);assert.equal('demo' in summaryPayload,false);assert.match($('output').value,/자동이체/);
+ $('segmentList').children[1].children[0].children[2].click();assert.equal($('audioPreview').currentTime,1);
+ $('selectNone').click();assert.equal($('transcript').value,'');assert.equal($('summarize').disabled,true);$('selectAll').click();
+ let resolve;pending={promise:new Promise(r=>resolve=r)};const wait=$('transcribe').click();$('clearAudio').click();resolve({ok:true,json:async()=>({segments:turns,warning:'late'})});await wait;pending=null;
+ assert.equal($('transcript').value,'');assert.equal($('audioPreview').hidden,true);assert.equal($('segmentList').children.length,0);
+ $('consent').checked=false;await $('start').click();now=900000;for(const t of [...intervals.values()])if(t.ms===500)t.fn();assert.equal(lastRecorder.state,'inactive');
+ $('clearAudio').click();assert.ok(stops>0);assert.equal($('stop').disabled,true);
+ console.log('PASS: login toast, removed controls, 7 speakers, individual exclusion, summary payload, segment replay, pending deletion, 15-minute cap');
 })().catch(e=>{console.error(e);process.exitCode=1});

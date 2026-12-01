@@ -86,9 +86,15 @@ class AccessTests(unittest.TestCase):
         with patch.dict(os.environ,{'DEVELOPER_ACCESS_CODES':json.dumps({'dev1':'a-valid-code-12345'})}):
             with self.assertRaises(RuntimeError):validate_config()
 
-    def test_demo_still_free_without_login(self):
+    def test_removed_demo_does_not_bypass_access(self):
         with patch('app.api_call',new_callable=AsyncMock) as api:
-            self.assertEqual(self.client.post('/api/transcribe',headers={'x-demo':'true'}).status_code,200);api.assert_not_called()
+            self.assertEqual(self.client.post('/api/transcribe',headers={'x-demo':'true'}).status_code,400);api.assert_not_called()
     def test_malformed_token_does_not_crash(self):
         for value in ['x','x.y','!.a','null.abc']:
             self.assertIsNone(read_cookie(value))
+
+class RemovedDemoSecurityTest(unittest.TestCase):
+    def test_summary_demo_flag_does_not_bypass_login(self):
+        with patch.dict(os.environ,{'PUBLIC_DEPLOYMENT':'1','SESSION_SECRET':'s'*40,'TEST_ACCESS_CODES':json.dumps({'test':'a-valid-code-12345'})}):
+            response=TestClient(app).post('/api/summary',json={'transcript':'가상대화','demo':True,'reviewed':True})
+            self.assertEqual(response.status_code,401)

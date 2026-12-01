@@ -15,13 +15,10 @@ class FlowTests(unittest.TestCase):
     def test_mask(self):
         result=mask_pii('홍길동 010-1234-5678 900101-1234567 hello@example.com','홍길동')
         for term in ['홍길동','010-1234','900101','hello@']: self.assertNotIn(term,result)
-    def test_demo_without_api(self):
-        with patch('app.api_call',new_callable=AsyncMock) as api:
-            r=self.client.post('/api/transcribe',headers={'x-demo':'true'})
-            self.assertEqual(r.status_code,200)
-            self.assertNotIn('010-1234',r.json()['transcript'])
-            s=self.client.post('/api/summary',json={'transcript':r.json()['transcript'],'demo':True,'reviewed':True})
-            self.assertEqual(s.status_code,200); self.assertIn(' / ',s.json()['line']);api.assert_not_called()
+    def test_demo_removed(self):
+        with patch('app.transcription_call',new_callable=AsyncMock) as api:
+            self.assertEqual(self.client.post('/api/transcribe',headers={'x-demo':'true'}).status_code,400)
+            api.assert_not_called()
     def test_consent_and_review_required(self):
         self.assertEqual(self.client.post('/api/transcribe',content=b'abc').status_code,400)
         self.assertEqual(self.client.post('/api/summary',json={'transcript':'대화'}).status_code,400)
@@ -42,7 +39,7 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(self.client.post('/api/summary',headers={'origin':'https://example.com'},json={}).status_code,403)
     def test_invalid_audio_has_specific_error(self):
         with patch('app.api_call',new_callable=AsyncMock) as api:
-            r=self.client.post('/api/transcribe',content=b'not audio',headers={'x-consent':'true','x-audio-extension':'.m4a'})
+            r=self.client.post('/api/transcribe',content=b'not audio',headers={'x-consent':'true','x-audio-extension':'.m4a','x-transcription-mode':'text'})
             self.assertEqual(r.status_code,400)
             self.assertIn('AUDIO_DECODE',r.json()['detail']);api.assert_not_called()
     def test_m4a_seekable_memory_conversion(self):
@@ -62,7 +59,7 @@ class FlowTests(unittest.TestCase):
         with wave.open(io.BytesIO(converted)) as wav:
             self.assertEqual(wav.getframerate(),16000);self.assertGreater(wav.getnframes(),0)
         with patch('app.transcription_call',new_callable=AsyncMock,return_value={'text':'안녕하세요'}) as api:
-            r=self.client.post('/api/transcribe',content=output.getvalue(),headers={'x-consent':'true','x-audio-extension':'.m4a'})
+            r=self.client.post('/api/transcribe',content=output.getvalue(),headers={'x-consent':'true','x-audio-extension':'.m4a','x-transcription-mode':'text'})
             self.assertEqual(r.status_code,200)
             self.assertEqual(api.call_args.args[0][:4],b'RIFF')
     def test_json_transcript_envelope(self):
@@ -85,13 +82,13 @@ class FlowTests(unittest.TestCase):
     def test_demo_audio_rejected(self):
         r=self.client.post('/api/transcribe',content=self.wav(),headers={'x-demo':'true'})
         self.assertEqual(r.status_code,400)
-    def test_five_minute_limit(self):
+    def test_fifteen_minute_limit(self):
         import io,wave
         from app import normalize_audio
         from fastapi import HTTPException
         output=io.BytesIO()
         with wave.open(output,'wb') as w:
-            w.setnchannels(1);w.setsampwidth(2);w.setframerate(16000);w.writeframes(bytes(301*16000*2))
+            w.setnchannels(1);w.setsampwidth(2);w.setframerate(16000);w.writeframes(bytes(901*16000*2))
         with self.assertRaises(HTTPException) as error:normalize_audio(output.getvalue())
         self.assertIn('AUDIO_TOO_LONG',error.exception.detail)
 

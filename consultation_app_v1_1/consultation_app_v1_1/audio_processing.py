@@ -22,7 +22,7 @@ def to_wav(samples):
     return out.getvalue()
 
 
-def gentle_noise_reduction(samples):
+def _noise_block(samples):
     # Offline STFT, bounded attenuation (at most 6 dB). Not a voice separator.
     _, _, z = signal.stft(samples, fs=RATE, nperseg=512, noverlap=256,
                           boundary='zeros', padded=True)
@@ -37,6 +37,38 @@ def gentle_noise_reduction(samples):
     _, out = signal.istft(z * gain, fs=RATE, nperseg=512, noverlap=256,
                           boundary=True)
     return out[:len(samples)].astype(np.float32)
+
+
+def gentle_noise_reduction(samples):
+    # Bounded STFT memory for 15-minute inputs, with context on each block.
+    block=30*RATE;overlap=RATE//2
+    out=np.empty_like(samples)
+    for start in range(0,len(samples),block):
+        end=min(start+block,len(samples));left=max(0,start-overlap);right=min(len(samples),end+overlap)
+        cleaned=_noise_block(samples[left:right])
+        out[start:end]=cleaned[start-left:end-left]
+    return out
+
+
+def encode_for_api(wav_bytes):
+    """Keep long mono recordings under the provider's 25 MB file limit in memory."""
+    import av
+    if len(wav_bytes)<24_000_000:
+        return wav_bytes,'consultation.wav','audio/wav'
+    def encode(codec,fmt):
+        output=io.BytesIO()
+        with av.open(io.BytesIO(wav_bytes)) as source, av.open(output,'w',format=fmt) as target:
+            stream=target.add_stream(codec,rate=RATE);stream.layout='mono'
+            if fmt=='mp3':stream.bit_rate=64000
+            for frame in source.decode(audio=0):
+                for packet in stream.encode(frame):target.mux(packet)
+            for packet in stream.encode(None):target.mux(packet)
+        return output.getvalue()
+    data=encode('flac','flac')
+    if len(data)<24_000_000:return data,'consultation.flac','audio/flac'
+    data=encode('libmp3lame','mp3')
+    if len(data)>=24_000_000:raise HTTPException(400,'음성 변환 크기를 확인해 주세요. (AUDIO_ENCODING_SIZE)')
+    return data,'consultation.mp3','audio/mpeg'
 
 
 def prepare_audio(wav_bytes, profile='balanced'):
