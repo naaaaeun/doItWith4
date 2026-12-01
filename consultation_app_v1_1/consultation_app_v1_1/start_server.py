@@ -16,7 +16,7 @@ def main():
             print('8000 포트가 이미 사용 중입니다. 기존 서버 창에서 Ctrl+C 후 다시 실행하세요.')
             return 1
     if not os.environ.get('OPENAI_API_KEY'):
-        print('상담이음 v1.3 · API 키는 이 실행 동안만 사용합니다.')
+        print('상담이음 v1.3.1 · API 키는 이 실행 동안만 사용합니다.')
         print('실제 분석: API 키를 입력 / 데모만 확인: Enter')
         key=getpass.getpass('API key (hidden): ').strip()
         if key: os.environ['OPENAI_API_KEY']=key

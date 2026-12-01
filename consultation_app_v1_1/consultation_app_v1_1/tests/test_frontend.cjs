@@ -22,7 +22,7 @@ const sandbox={console,Blob,AbortController,URL,Date:FakeDate,Map,Set,JSON,encod
  document:{getElementById:id=>ids.get(id),createElement:tag=>new Element(tag),createTextNode:text=>text,querySelectorAll:()=>[new Element(),new Element(),new Element()]},
  navigator:{mediaDevices:{getUserMedia:async options=>{lastConstraints=options;return {getTracks:()=>[track]}}},clipboard:{writeText:async()=>{}}},window:{MediaRecorder:Recorder,addEventListener(){}},
  fetch:async(url,options)=>{
- if(url==='/api/status')return {ok:true,json:async()=>({version:'1.3',auth_required:true,authenticated,configured:true,access_role:'developer'})};
+ if(url==='/api/status')return {ok:true,json:async()=>({version:'1.3.1',build:'source-id-review-1',assets_ready:true,auth_required:true,authenticated,configured:true,access_role:'developer'})};
  if(url==='/api/login'){authenticated=true;return {ok:true,json:async()=>({ok:true})}};
  if(url==='/api/transcribe'){if(pending)return pending.promise;return {ok:true,json:async()=>({segments:turns,model:'diarize',warning:'확인',audio_quality:{duration_seconds:9,gain_db:12,warnings:[]}})}};
  if(url==='/api/summary'){summaryPayload=JSON.parse(options.body);return {ok:true,json:async()=>({record:fields,evidence:{},warnings:[]})}};
@@ -47,5 +47,12 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync('static/app.js','utf8'
  assert.equal($('transcript').value,'');assert.equal($('audioPreview').hidden,true);assert.equal($('segmentList').children.length,0);
  $('consent').checked=false;await $('start').click();now=900000;for(const t of [...intervals.values()])if(t.ms===500)t.fn();assert.equal(lastRecorder.state,'inactive');
  $('clearAudio').click();assert.ok(stops>0);assert.equal($('stop').disabled,true);
+ // A pasted legacy transcript gets utterance cards without a paid audio request.
+ $('pasteTranscript').value='화자 A: 자동이체를 원해요.\n화자 B: 안내드릴게요.\n화자 B: 옆자리 말입니다.';
+ $('loadTranscript').click();assert.equal($('segmentList').children.length,3);
+ const exclude=$('segmentList').children[2].children[0].children[0];exclude.checked=false;exclude.onchange();
+ assert.doesNotMatch($('transcript').value,/옆자리/);assert.match($('transcript').value,/자동이체/);
+ $('review').checked=true;await $('summarize').click();assert.doesNotMatch(summaryPayload.transcript,/옆자리/);
+ $('reset').click();assert.equal($('pasteTranscript').value,'');
  console.log('PASS: login toast, removed controls, 7 speakers, individual exclusion, summary payload, segment replay, pending deletion, 15-minute cap');
 })().catch(e=>{console.error(e);process.exitCode=1});
