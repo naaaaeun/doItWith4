@@ -7,6 +7,10 @@ services:
     startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 8 --no-access-log
     healthCheckPath: /healthz
     envVars:
+      - key: DIARIZE_MODEL
+        value: gpt-4o-transcribe-diarize
+      - key: TRANSCRIBE_MODEL
+        value: gpt-transcribe
       - key: PYTHON_VERSION
         value: 3.12.8
       - key: PUBLIC_DEPLOYMENT
