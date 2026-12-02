@@ -76,20 +76,22 @@ class AudioQualityTests(unittest.TestCase):
         self.assertGreater(info['clipped_percent'],90)
         self.assertTrue(any('포화' in x for x in info['warnings']))
 
-    def test_invalid_profile_rejected_before_paid_api(self):
-        with patch('app.transcription_call',new_callable=AsyncMock) as paid:
-            r=TestClient(app).post('/api/transcribe',content=tone(),headers={'x-consent':'true','x-audio-extension':'.wav','x-transcription-mode':'text','x-audio-profile':'delete-speakers'})
-        self.assertEqual(r.status_code,400);paid.assert_not_called()
+    def test_profile_is_server_controlled(self):
+        response={'segments':[{'speaker':'A','text':'안내합니다.','start':0,'end':1}]}
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'unit-test-placeholder'}),patch('app.reserve_api_call'),patch('app.transcription_call',new_callable=AsyncMock,side_effect=[response,{'text':'안내합니다.'}]) as paid:
+            r=TestClient(app).post('/api/transcribe',content=tone(),headers={'x-consent':'true','x-audio-extension':'.wav','x-audio-profile':'arbitrary-client-choice'})
+        self.assertEqual(r.status_code,200);self.assertEqual(r.json()['audio_quality']['profile'],'balanced')
+        self.assertEqual(paid.await_count,2)
 
 
 class TranscriptionContractTests(unittest.TestCase):
     def test_verbatim_response_not_rewritten_or_given_fake_speaker(self):
-        original='1966년 11월 11일은 아니고요.\n41개월 납부 안 했어요.'
-        with patch('app.transcription_call',new_callable=AsyncMock,return_value={'text':original}) as paid, patch('app.api_call',new_callable=AsyncMock) as summary:
-            r=TestClient(app).post('/api/transcribe',content=tone(),headers={'x-consent':'true','x-audio-extension':'.wav','x-transcription-mode':'text'})
+        original='1970년 2월 3일은 아니고요.\n41개월 납부 안 했어요.'
+        diarized={'segments':[{'speaker':str(i),'text':line,'start':i,'end':i+.5} for i,line in enumerate(original.splitlines())]}
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'unit-test-placeholder'}),patch('app.reserve_api_call'),patch('app.transcription_call',new_callable=AsyncMock,side_effect=[diarized,{'text':original}]) as paid,patch('app.api_call',new_callable=AsyncMock) as summary:
+            r=TestClient(app).post('/api/transcribe',content=tone(),headers={'x-consent':'true','x-audio-extension':'.wav'})
         self.assertEqual(r.status_code,200);self.assertEqual([s['text'] for s in r.json()['segments']],original.splitlines())
-        self.assertTrue(r.json()['review_items']);self.assertIn('audio_quality',r.json())
-        paid.assert_awaited_once();summary.assert_not_called()
+        self.assertIn('audio_quality',r.json());self.assertEqual(paid.await_count,2);summary.assert_not_called()
 
     def test_current_model_multipart_contract_and_single_quota(self):
         self._request_contract('gpt-transcribe')

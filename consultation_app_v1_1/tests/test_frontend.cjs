@@ -9,50 +9,53 @@ class Element{
  addEventListener(name,fn){this['on'+name]=fn}pause(){}load(){}play(){return Promise.resolve()}scrollIntoView(){}select(){}click(){return this.onclick?.()}
 }
 const html=fs.readFileSync('static/index.html','utf8');for(const match of html.matchAll(/id="([^"]+)"/g)){const e=new Element();e.id=match[1]}
-const $=id=>ids.get(id);$('keepAudio').checked=true;$('browserNoise').checked=true;$('audioProfile').value='balanced';$('transcriptionMode').value='speakers';
+const $=id=>ids.get(id);const rows=()=>$('segmentList').children.filter(x=>x.className?.startsWith('utterance-row'));$('keepAudio').checked=true;$('selectedOnly').checked=true;
 let authenticated=false,stops=0,lastConstraints,lastMediaOptions,lastRecorder,summaryPayload,pending=null,now=0;
 const intervals=new Map(),timeouts=new Map();let counter=0;
 class FakeDate extends Date{static now(){return now}}
 const track={stop(){stops++}};
 class Recorder{static isTypeSupported(){return true}constructor(stream,options){this.state='inactive';this.mimeType='audio/webm';lastMediaOptions=options;lastRecorder=this;}start(){this.state='recording'}stop(){this.state='inactive';this.ondataavailable?.({data:new Blob(['recording'])});this.onstop?.()}}
 const turns=[['화자 1','주 상담 안내'],['화자 2','자동이체 문의'],['화자 1','잘못 묶인 옆자리 말'],['화자 3','번호표 안내'],['화자 4','옆자리 4'],['화자 5','옆자리 5'],['화자 6','옆자리 6'],['화자 7','옆자리 7']].map(([speaker,text],id)=>({id,speaker,text,start:id,end:id+.8}));
-const fields={consultation_at:'오늘',visit_status:'확인 필요',request:'자동이체 문의',action:'안내',category:'납부',follow_up:'확인 필요',uncertainties:'확인 필요'};
+const fields={visit_status:'확인 필요',request:'자동이체 문의',action:'안내',category:'납부',follow_up:'확인 필요',uncertainties:'확인 필요'};
 const sandbox={console,Blob,AbortController,URL,Date:FakeDate,Map,Set,JSON,encodeURIComponent,MediaRecorder:Recorder,
  setTimeout:(fn,ms)=>{const id=++counter;timeouts.set(id,{fn,ms});return id},clearTimeout:id=>timeouts.delete(id),setInterval:(fn,ms)=>{const id=++counter;intervals.set(id,{fn,ms});return id},clearInterval:id=>intervals.delete(id),
  document:{getElementById:id=>ids.get(id),createElement:tag=>new Element(tag),createTextNode:text=>text,querySelectorAll:()=>[new Element(),new Element(),new Element()]},
  navigator:{mediaDevices:{getUserMedia:async options=>{lastConstraints=options;return {getTracks:()=>[track]}}},clipboard:{writeText:async()=>{}}},window:{MediaRecorder:Recorder,addEventListener(){}},
  fetch:async(url,options)=>{
- if(url==='/api/status')return {ok:true,json:async()=>({version:'1.3.1',build:'source-id-review-1',assets_ready:true,auth_required:true,authenticated,configured:true,access_role:'developer'})};
+ if(url==='/api/status')return {ok:true,json:async()=>({version:'1.4',build:'compact-history-2',assets_ready:true,auth_required:true,authenticated,configured:true,access_role:'developer'})};
  if(url==='/api/login'){authenticated=true;return {ok:true,json:async()=>({ok:true})}};
  if(url==='/api/transcribe'){if(pending)return pending.promise;return {ok:true,json:async()=>({segments:turns,model:'diarize',warning:'확인',audio_quality:{duration_seconds:9,gain_db:12,warnings:[]}})}};
- if(url==='/api/summary'){summaryPayload=JSON.parse(options.body);return {ok:true,json:async()=>({record:fields,evidence:{},warnings:[]})}};
+ if(url==='/api/summary'){summaryPayload=JSON.parse(options.body);return {ok:true,json:async()=>({record:fields,line:'본인내방 / 자동이체 문의 / 안내 / 납부 / 추가 일정 언급 없음',evidence:{},warnings:[],visit_basis:'default'})}};
  throw Error('unexpected endpoint');}};
 vm.createContext(sandbox);vm.runInContext(fs.readFileSync('static/app.js','utf8'),sandbox);
 (async()=>{
  await new Promise(setImmediate);
- for(const id of ['demo','audio','download'])assert.equal(ids.has(id),false);
+ for(const id of ['demo','audio','download','audioProfile','transcriptionMode','browserNoise'])assert.equal(ids.has(id),false);
  $('accessCode').value='test-only';await $('loginForm').onsubmit({preventDefault(){}});
  const toast=[...timeouts.values()].find(t=>t.ms===3000);assert.ok(toast);toast.fn();assert.equal($('status').hidden,true);
  $('micDevice').value='near-mic';await $('start').click();assert.equal(lastConstraints.audio.deviceId.exact,'near-mic');assert.equal(lastMediaOptions.audioBitsPerSecond,64000);
  $('stop').click();assert.equal($('audioPreview').hidden,false);$('consent').checked=true;await $('transcribe').click();
- assert.equal($('speakers').querySelectorAll('input').length,7);assert.equal($('segmentList').children.length,8);
- let check=$('segmentList').children[2].children[0].children[0];check.checked=false;check.onchange();
+ assert.equal($('speakers').querySelectorAll('input').length,7);assert.equal(rows().length,0);
+ const choose=name=>{const checkbox=$('speakers').querySelectorAll('input').find(x=>x.value===name);checkbox.checked=true;checkbox.onchange();};
+ choose('화자 1');choose('화자 2');assert.equal(rows().length,3);
+ assert.equal(ids.has('date'),false);assert.equal(ids.has('fields'),false);
+ let check=rows()[2].children[0];check.checked=false;check.onchange();
  assert.match($('transcript').value,/주 상담 안내/);assert.doesNotMatch($('transcript').value,/잘못 묶인/);
  const side=$('speakers').querySelectorAll('input').find(x=>x.value==='화자 4');side.checked=false;side.onchange();
  $('review').checked=true;$('review').onchange();await $('summarize').click();
- assert.match(summaryPayload.transcript,/주 상담 안내/);assert.doesNotMatch(summaryPayload.transcript,/잘못 묶인|옆자리 4/);assert.equal('demo' in summaryPayload,false);assert.match($('output').value,/자동이체/);
- $('segmentList').children[1].children[0].children[2].click();assert.equal($('audioPreview').currentTime,1);
+ assert.match(summaryPayload.transcript,/주 상담 안내/);assert.doesNotMatch(summaryPayload.transcript,/잘못 묶인|옆자리 4/);assert.equal('demo' in summaryPayload,false);assert.match($('output').value,/자동이체/);assert.doesNotMatch($('output').value,/민원요지:|상담일시:/);assert.equal('consultation_at' in summaryPayload,false);assert.equal(summaryPayload.visit_mode,'auto');
+ rows()[1].children[1].click();assert.equal($('audioPreview').currentTime,1);
  $('selectNone').click();assert.equal($('transcript').value,'');assert.equal($('summarize').disabled,true);$('selectAll').click();
  let resolve;pending={promise:new Promise(r=>resolve=r)};const wait=$('transcribe').click();$('clearAudio').click();resolve({ok:true,json:async()=>({segments:turns,warning:'late'})});await wait;pending=null;
- assert.equal($('transcript').value,'');assert.equal($('audioPreview').hidden,true);assert.equal($('segmentList').children.length,0);
+ assert.equal($('transcript').value,'');assert.equal($('audioPreview').hidden,true);assert.equal(rows().length,0);
  $('consent').checked=false;await $('start').click();now=900000;for(const t of [...intervals.values()])if(t.ms===500)t.fn();assert.equal(lastRecorder.state,'inactive');
  $('clearAudio').click();assert.ok(stops>0);assert.equal($('stop').disabled,true);
  // A pasted legacy transcript gets utterance cards without a paid audio request.
  $('pasteTranscript').value='화자 A: 자동이체를 원해요.\n화자 B: 안내드릴게요.\n화자 B: 옆자리 말입니다.';
- $('loadTranscript').click();assert.equal($('segmentList').children.length,3);
- const exclude=$('segmentList').children[2].children[0].children[0];exclude.checked=false;exclude.onchange();
+ $('loadTranscript').click();choose('화자 A');choose('화자 B');assert.equal(rows().length,3);
+ const exclude=rows()[2].children[0];exclude.checked=false;exclude.onchange();
  assert.doesNotMatch($('transcript').value,/옆자리/);assert.match($('transcript').value,/자동이체/);
  $('review').checked=true;await $('summarize').click();assert.doesNotMatch(summaryPayload.transcript,/옆자리/);
- $('reset').click();assert.equal($('pasteTranscript').value,'');
+ $('visitMode').value='proxy';$('reset').click();assert.equal($('pasteTranscript').value,'');assert.equal($('visitMode').value,'auto');
  console.log('PASS: login toast, removed controls, 7 speakers, individual exclusion, summary payload, segment replay, pending deletion, 15-minute cap');
 })().catch(e=>{console.error(e);process.exitCode=1});

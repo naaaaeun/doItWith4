@@ -28,4 +28,4 @@ services:
       - key: USER_DAILY_API_LIMIT
         value: "8"
       - key: USER_MINUTE_API_LIMIT
-        value: "2"
+        value: "3"

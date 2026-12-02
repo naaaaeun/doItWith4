@@ -11,7 +11,11 @@ class FlowTests(unittest.TestCase):
         with wave.open(output,'wb') as w:
             w.setnchannels(1);w.setsampwidth(2);w.setframerate(16000);w.writeframes((b'\x10\x00\xf0\xff')*800)
         return output.getvalue()
-    def setUp(self): self.client=TestClient(app)
+    def setUp(self):
+        import os
+        env=patch.dict(os.environ,{'OPENAI_API_KEY':'unit-test-placeholder'});env.start();self.addCleanup(env.stop)
+        quota=patch('app.reserve_api_call');quota.start();self.addCleanup(quota.stop)
+        self.client=TestClient(app)
     def test_mask(self):
         result=mask_pii('홍길동 010-1234-5678 900101-1234567 hello@example.com','홍길동')
         for term in ['홍길동','010-1234','900101','hello@']: self.assertNotIn(term,result)

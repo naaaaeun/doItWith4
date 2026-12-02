@@ -36,7 +36,7 @@ def validate_config():
     value=codes();developers=developer_codes()
     all_values=list(value.values())+list(developers.values())
     if len(set(all_values))!=len(all_values):raise RuntimeError('Each trial/developer code must be unique.')
-    for key,default in [('DAILY_API_LIMIT','50'),('USER_DAILY_API_LIMIT','8'),('USER_MINUTE_API_LIMIT','2')]:
+    for key,default in [('DAILY_API_LIMIT','50'),('USER_DAILY_API_LIMIT','8'),('USER_MINUTE_API_LIMIT','3')]:
         if not os.getenv(key,default).isdigit() or not 1<=int(os.getenv(key,default))<=10000:
             raise RuntimeError(key+' must be an integer between 1 and 10000.')
     if public_mode() and (not (value or developers) or len(os.getenv('SESSION_SECRET',''))<32):
@@ -78,7 +78,8 @@ def db():
     conn.execute('CREATE TABLE IF NOT EXISTS counters (period TEXT, subject TEXT, amount INTEGER NOT NULL, PRIMARY KEY(period,subject))')
     return conn
 
-def reserve_api_call():
+def reserve_api_call(count=1):
+    if not isinstance(count,int) or isinstance(count,bool) or not 1<=count<=2:raise ValueError("count must be 1 or 2")
     user=current_user.get()
     # Role is rechecked against server-side settings; never accept a client role claim.
     if user.startswith('dev:') and user in code_records():return
@@ -86,17 +87,17 @@ def reserve_api_call():
     minute=int(time.time()//60)
     global_limit=int(os.getenv('DAILY_API_LIMIT','50'))
     user_limit=int(os.getenv('USER_DAILY_API_LIMIT','8'))
-    minute_limit=int(os.getenv('USER_MINUTE_API_LIMIT','2'))
+    minute_limit=int(os.getenv('USER_MINUTE_API_LIMIT','3'))
     conn=db()
     try:
         conn.execute('BEGIN IMMEDIATE')
         keys=[('day:'+day,'all',global_limit),('day:'+day,'user:'+user,user_limit),('minute:'+str(minute),'user:'+user,minute_limit)]
         for period,subject,limit in keys:
             row=conn.execute('SELECT amount FROM counters WHERE period=? AND subject=?',(period,subject)).fetchone()
-            if limit<1 or (row and row[0]>=limit):
-                raise HTTPException(429,'체험 API 요청 한도에 도달했습니다. 전사와 요약은 각각 1회로 계산됩니다.')
+            if limit<1 or (row[0] if row else 0)+count>limit:
+                raise HTTPException(429,'체험 API 요청 한도에 도달했습니다. 녹음 분석은 2회, 요약은 1회입니다. 분당 제한이면 잠시 후 다시 시도하세요.')
         for period,subject,_ in keys:
-            conn.execute('INSERT INTO counters VALUES (?,?,1) ON CONFLICT(period,subject) DO UPDATE SET amount=amount+1',(period,subject))
+            conn.execute('INSERT INTO counters VALUES (?,?,?) ON CONFLICT(period,subject) DO UPDATE SET amount=amount+excluded.amount',(period,subject,count))
         conn.execute('DELETE FROM counters WHERE period LIKE ? AND period != ?',('minute:%','minute:'+str(minute)))
         conn.execute('COMMIT')
     except Exception:

@@ -40,13 +40,13 @@ class DiarizationTests(unittest.TestCase):
         result=parse_segments({'segments':[{'speaker':'A','text':'홍길동 010-1234-5678','start':0,'end':1}]},'speakers','홍길동',2)
         self.assertNotIn('홍길동',result[0]['text']);self.assertNotIn('010-1234',result[0]['text'])
 
-    def test_endpoint_uses_real_segment_metadata_and_one_request(self):
+    def test_endpoint_preserves_segment_metadata_with_two_requests(self):
         response={'segments':[{'speaker':'A','text':'41개월은 아니고요.','start':0,'end':1},{'speaker':'X','text':'옆 창구입니다.','start':1,'end':2}]}
-        with patch('app.transcription_call',new_callable=AsyncMock,return_value=response) as paid:
+        with patch.dict(os.environ,{'OPENAI_API_KEY':'unit-test-placeholder'}),patch('app.reserve_api_call'),patch('app.transcription_call',new_callable=AsyncMock,side_effect=[response,{'text':'41개월은 아니고요.\n옆 창구입니다.'}]) as paid:
             result=TestClient(app).post('/api/transcribe',content=wav(),headers={'x-consent':'true','x-audio-extension':'.webm'})
         self.assertEqual(result.status_code,200);self.assertEqual(len(result.json()['segments']),2)
         self.assertEqual(result.json()['segments'][0]['start'],0)
-        self.assertEqual(paid.call_args.args[1],'speakers');paid.assert_awaited_once()
+        self.assertEqual([c.args[1] for c in paid.call_args_list],['speakers','text']);self.assertEqual(paid.await_count,2)
 
     def test_diarization_request_has_no_prompt_or_fake_speaker_count(self):
         client=AsyncMock();client.post.return_value=httpx.Response(200,json={'segments':[]})
@@ -61,7 +61,7 @@ class DiarizationTests(unittest.TestCase):
     def test_ui_removes_upload_demo_and_json_download(self):
         html=TestClient(app).get('/').text
         for marker in ['id="demo"','type="file"','id="download"']:self.assertNotIn(marker,html)
-        for marker in ['id="keepAudio"','id="segmentList"','최대 15분','v1.3']:self.assertIn(marker,html)
+        for marker in ['id="keepAudio"','id="segmentList"','최대 15분','v=1.4-compact-r2']:self.assertIn(marker,html)
 
     def test_fifteen_minutes_accepted_and_compressed_below_api_limit(self):
         source=to_wav(np.zeros(RATE*900,dtype=np.float32))

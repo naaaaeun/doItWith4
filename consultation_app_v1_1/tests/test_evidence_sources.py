@@ -68,5 +68,5 @@ class EvidenceSourceTests(unittest.TestCase):
 
     def test_health_reports_backend_and_asset_readiness(self):
         data=TestClient(app).get('/healthz').json()
-        self.assertEqual(data['version'],'1.3.1');self.assertEqual(data['build'],'source-id-review-1')
+        self.assertEqual(data['version'],'1.4');self.assertEqual(data['build'],'compact-history-2')
         self.assertTrue(data['assets_ready'])
