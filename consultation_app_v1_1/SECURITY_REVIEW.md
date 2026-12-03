@@ -1,6 +1,6 @@
-# 상담이음 v1.5.1 보안 분석 및 반영 결과
+# 상담이음 v1.5.2 보안 분석 및 반영 결과
 
-검토일: 2026-12-03 / 빌드: clova-speech-1.
+검토일: 2026-12-03 / 빌드: clova-workflow-2.
 
 소스 검토, 공격 입력 회귀 검사, 고정 의존성 조회와 로컬 HTTP 실행을 대상으로 합니다. 배포된 Render 서비스에 대한 침투시험·보안 인증 결과는 아닙니다.
 
@@ -60,3 +60,5 @@ CLOVA Invoke URL과 Secret Key는 서버 환경변수에서만 읽습니다. 공
 참고: [CLOVA Speech 장문 API](https://api.ncloud-docs.com/docs/ko/ai-application-service-clovaspeech-longsentence-local), [OpenAI 데이터 제어](https://developers.openai.com/api/docs/guides/your-data).
 
 검증 범위는 QUALITY_REVIEW.md 참조.
+
+녹음 시작 전 동의를 요구하고 녹음·분석 중에는 해당 체크를 잠급니다. 녹음 종료 후 자동 분석합니다. 상담이력 생성 전에 선택한 화자와 개인정보를 검토하는 절차는 유지합니다.

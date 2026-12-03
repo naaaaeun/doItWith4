@@ -152,7 +152,7 @@ class DiarizationTests(unittest.TestCase):
             'id="keepAudio"',
             'id="segmentList"',
             "최대 15분",
-            "v=1.5.1-clova-r1",
+            "v=1.5.2-clova-r2",
         ]:
             self.assertIn(marker, html)
 

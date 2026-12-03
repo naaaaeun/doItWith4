@@ -172,3 +172,36 @@ class HistoryTests(unittest.TestCase):
             .status_code,
             422,
         )
+
+
+class CompactHistoryTests(unittest.TestCase):
+    def test_absence_markers_omitted_and_tags_added(self):
+        line = history_line(
+            {
+                "visit_status": "본인내방",
+                "request": "자동이체 신청",
+                "action": "신청 안내",
+                "category": "문의 유형 확인 필요",
+                "follow_up": "추가 일정 언급 없음",
+                "uncertainties": "확인 필요",
+                "complaint_reason": "확인 필요",
+            },
+            True,
+            ["#납부상담", "#지역임의납부"],
+        )
+        self.assertEqual(
+            line, "본인내방 / 자동이체 신청 / 신청 안내\n#납부상담 #지역임의납부"
+        )
+
+    def test_actual_negative_and_specific_followup_kept(self):
+        line = history_line(
+            {
+                "visit_status": "본인내방",
+                "request": "소득 없음",
+                "follow_up": "12월 말까지 납부",
+                "uncertainties": "가입기간 추가 확인 필요",
+            }
+        )
+        self.assertIn("소득 없음", line)
+        self.assertIn("12월 말까지 납부", line)
+        self.assertIn("가입기간 추가 확인 필요", line)

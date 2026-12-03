@@ -108,6 +108,6 @@ class EvidenceSourceTests(unittest.TestCase):
 
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
-        self.assertEqual(data["version"], "1.5.1")
-        self.assertEqual(data["build"], "clova-speech-1")
+        self.assertEqual(data["version"], "1.5.2")
+        self.assertEqual(data["build"], "clova-workflow-2")
         self.assertTrue(data["assets_ready"])

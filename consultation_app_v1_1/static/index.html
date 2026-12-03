@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>상담이음</title><link rel="stylesheet" href="/static/style.css?v=1.5.1-clova-r1"></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>상담이음</title><link rel="stylesheet" href="/static/style.css?v=1.5.2-clova-r2"></head>
 <body>
 <header><a class="brand" href="/">◈ 상담이음</a><span class="muted">상담 음성을 한 줄의 기록으로</span><small id="apiState">서버 연결 확인 중</small></header>
 <main>
@@ -14,15 +14,15 @@
 <meter id="inputLevel" min="0" max="100" value="0" aria-label="마이크 입력 음량"></meter><p id="levelText" class="note">녹음 중 입력 음량을 확인할 수 있습니다.</p>
 <div class="actions"><button id="start" class="primary">녹음 시작</button><button id="stop" disabled>상담 완료</button></div>
 <label class="check complaint"><input id="complaint" type="checkbox">불만 민원</label>
-<label class="check consent"><input id="consent" type="checkbox">모의 데이터 또는 적절한 동의를 받은 상담이며, 원본 음성의 외부 전사 서비스(CLOVA Speech 또는 OpenAI) 전송과 검토한 전사의 GPT 전송에 동의합니다.</label>
+<label class="check consent"><input id="consent" type="checkbox">녹음 전 확인: 모의 데이터 또는 적절한 동의를 받은 상담이며, 원본 음성의 외부 전사 서비스(CLOVA Speech 또는 OpenAI) 전송과 검토한 전사의 GPT 전송에 동의합니다.</label>
 <p id="engineInfo" class="note">음성인식 연결 확인 중</p>
-<div class="actions secondary"><button id="transcribe">다시 분석</button><button id="clearAudio" class="danger" disabled>녹음 삭제</button></div><p id="fileInfo" class="note">녹음 없음</p><audio id="audioPreview" controls hidden></audio>
+<div class="actions secondary"><button id="transcribe" type="button" hidden>분석 재시도</button><button id="clearAudio" class="danger" disabled>녹음 삭제</button></div><p id="fileInfo" class="note">녹음 없음</p><audio id="audioPreview" controls hidden></audio>
 <label class="check"><input id="keepAudio" type="checkbox" checked>검토용 녹음을 이 화면에 임시 유지</label>
 
 <details><summary>개인정보 설정</summary><label class="field">추가 마스킹 단어<textarea id="terms" rows="2" placeholder="이름·주소 등, 쉼표로 구분"></textarea></label><button id="mask" type="button">화면 마스킹 적용</button><p class="note">음성과 기록은 앱에서 파일로 저장하지 않습니다. 삭제·로그아웃·페이지 종료 시 메모리 참조를 해제합니다. 외부 API의 데이터 처리는 제공사 정책을 따릅니다.</p></details>
 </aside>
 <section class="card conversation"><div class="panel-head"><h2>대상 대화</h2><label class="visit-select">방문구분<select id="visitMode"><option value="auto">자동 · 미언급 시 본인내방</option><option value="self">본인내방</option><option value="proxy">대리내방</option><option value="companion">동반내방</option><option value="phone">전화상담</option></select></label></div>
-<div id="speakers" class="speakerbox">전사 후 상담원·고객에 해당하는 화자를 선택하세요.</div>
+<div id="speakers" class="speakerbox">분석 후 제외할 화자를 체크 해제하세요.</div>
 <div class="review-toolbar"><span id="selectionCount">선택한 발언 없음</span><label><input id="selectedOnly" type="checkbox" checked>선택 대화만</label><label><input id="flaggedOnly" type="checkbox">확인 표시만</label><button id="selectAll" type="button">전체 선택</button><button id="selectNone" type="button">해제</button></div>
 <div id="utteranceReview"><div id="segmentList" class="utterance-table" aria-label="발언별 선택과 수정"></div></div>
 <div class="review-meta"><span id="reviewItems" class="note"></span><span id="qualityReport" class="note"></span></div>
@@ -35,8 +35,8 @@
 <details id="evidenceBox"><summary>초안의 근거 발언</summary><div id="evidence"></div></details>
 </details>
 </section>
-<section class="card result"><div class="result-tabs" role="tablist" aria-label="결과 보기"><button id="historyTab" role="tab" type="button" aria-controls="historyPanel" aria-selected="true" tabindex="0">상담이력</button><button id="hashtagTab" role="tab" type="button" aria-controls="hashtagPanel" aria-selected="false" tabindex="-1">해시태그</button></div><div id="historyPanel" role="tabpanel" aria-labelledby="historyTab"><div class="panel-head"><h2>상담이력</h2><small id="recordNote">생성 후 내용을 확인하고 수정하세요.</small></div><textarea id="output" rows="3" aria-label="상담이력" placeholder="본인내방 / 주요 상담 내용 / 안내·처리 내용 / 문의 유형 / 후속 일정"></textarea><div class="result-actions"><span class="note">/ 로 구분합니다. 불만 민원은 불만 사유를 덧붙입니다.</span><button id="reset" class="danger" type="button">모두 지우기</button><button id="copy" class="primary" disabled>상담이력 복사</button></div></div><div id="hashtagPanel" role="tabpanel" aria-labelledby="hashtagTab" hidden><h2>상담 분류 해시태그</h2><p id="hashtagStatus" class="note">상담이력을 생성하면 선택한 대화에 맞는 해시태그를 함께 표시합니다.</p><div id="hashtagList" class="hashtag-list"></div><div class="result-actions"><span class="note">태그의 근거 발언을 펼쳐 확인하고, 맞지 않는 태그는 제외하세요.</span><button id="copyTags" type="button" disabled>해시태그 복사</button></div></div></section>
+<section class="card result"><div id="historyPanel"><div class="panel-head"><h2>상담이력</h2><small id="recordNote">생성 후 내용을 확인하고 수정하세요.</small></div><textarea id="output" rows="4" aria-label="상담이력과 해시태그" placeholder="본인내방 / 주요 상담 내용 / 안내·처리 내용 / 문의 유형 / 후속 일정"></textarea><div class="result-actions"><span class="note">상담이력과 해시태그를 함께 복사합니다.</span><button id="reset" class="danger" type="button">모두 지우기</button><button id="copy" class="primary" disabled>상담이력 복사</button></div></div><details id="hashtagPanel"><summary>해시태그 근거 및 제외</summary><p id="hashtagStatus" class="note">상담이력을 생성하면 선택한 대화에 맞는 해시태그를 함께 표시합니다.</p><div id="hashtagList" class="hashtag-list"></div><div class="result-actions"><span class="note">태그의 근거 발언을 펼쳐 확인하고, 맞지 않는 태그는 제외하세요.</span><button id="copyTags" type="button" disabled>해시태그 복사</button></div></details></section>
 </div>
 <div id="status" role="status" aria-live="polite" hidden></div>
-</main><script src="/static/app.js?v=1.5.1-clova-r1"></script>
+</main><script src="/static/app.js?v=1.5.2-clova-r2"></script>
 </body></html>

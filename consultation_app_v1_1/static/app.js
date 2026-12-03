@@ -1,7 +1,8 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.5.1 · clova-speech-1';
-const API_BUILD = 'clova-speech-1';
+const BUILD = '1.5.2 · clova-workflow-2';
+const API_BUILD = 'clova-workflow-2';
 let tagGroups = [];
+let previousTagLine = '';
 let asrName = "CLOVA Speech", asrCalls = 1;
 let termRules = [{
   from: '농화민',
@@ -67,7 +68,7 @@ async function refreshStatus() {
     asrCalls = s.asr_calls || 1;
     $('engineInfo').textContent = `음성인식 ${asrName} · 분석 API ${asrCalls}회 · 초안 GPT 1회`;
     termRules = s.term_rules || termRules;
-    serverCompatible = s.version === '1.5.1' && s.build === API_BUILD && s.assets_ready === true;
+    serverCompatible = s.version === '1.5.2' && s.build === API_BUILD && s.assets_ready === true;
     const alert = $('versionAlert');
     alert.hidden = serverCompatible;
     alert.textContent = serverCompatible ? '' : `배포 확인 필요 · 화면 ${BUILD} / 서버 ${s.version} (${s.build||'이전 빌드'}). app.py와 static 폴더 전체를 같은 앱 경로에 올린 뒤 다시 배포하세요.`;
@@ -119,6 +120,7 @@ $('logout').onclick = async () => {
 function clearResult() {
   record = null;
   tagGroups = [];
+  previousTagLine = '';
   renderTags();
   $('recordNote').textContent = '생성 후 내용을 확인하고 수정하세요.';
   $('evidence').replaceChildren();
@@ -133,28 +135,6 @@ function invalidate() {
   updateButtons();
 }
 
-function resultTab(name) {
-  const tags = name === 'hashtags';
-  $('historyPanel').hidden = tags;
-  $('hashtagPanel').hidden = !tags;
-  for (const [id, active] of [
-      ['historyTab', !tags],
-      ['hashtagTab', tags]
-    ]) {
-    $(id).setAttribute('aria-selected', String(active));
-    $(id).setAttribute('tabindex', active ? '0' : '-1');
-  }
-}
-$('historyTab').onclick = () => resultTab('history');
-$('hashtagTab').onclick = () => resultTab('hashtags');
-for (const id of ['historyTab', 'hashtagTab']) $(id).onkeydown = e => {
-  if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
-    e.preventDefault();
-    const tags = e.key === 'End' || (e.key !== 'Home' && id === 'historyTab');
-    resultTab(tags ? 'hashtags' : 'history');
-    $(tags ? 'hashtagTab' : 'historyTab').focus();
-  }
-};
 $('complaint').onchange = () => {
   if (recorder?.state !== 'recording') invalidate();
 };
@@ -163,7 +143,8 @@ function updateButtons() {
   const recording = recorder?.state === 'recording',
     locked = busy || preparing,
     blocked = (authRequired && !authenticated) || !apiConfigured || !serverCompatible;
-  $('start').disabled = blocked || locked || recording;
+  $('start').disabled = blocked || locked || recording || !$('consent').checked;
+  $('consent').disabled = locked || recording;
   $('stop').disabled = !recording;
   $('transcribe').disabled = blocked || locked || recording || !blob;
   $('summarize').disabled = blocked || locked || recording || !$('review').checked || !$('transcript').value.trim();
@@ -229,11 +210,11 @@ function clearSession(all = false) {
   segments = [];
   $('pasteTranscript').value = '';
   clearDiagnostics();
+  $('transcribe').hidden = true;
   $('selectedOnly').checked = true;
   $('flaggedOnly').checked = false;
   $('visitMode').value = 'auto';
   $('complaint').checked = false;
-  resultTab('history');
   invalidate();
   renderSegments();
   if (all) {
@@ -251,7 +232,7 @@ function syncTranscript() {
   $('transcript').value = selectedText();
   const chosen = segments.filter(x => x.included && x.text.trim());
   $('selectionCount').textContent = `선택한 화자 ${new Set(chosen.map(x=>x.speaker)).size}명 · ${chosen.length}개 발언 포함`;
-  $('reviewItems').textContent = chosen.length ? `확인 표시 ${chosen.filter(s=>(s.review_reasons||[]).length).length}구간 · 필요한 경우 아래 검토를 펼치세요.` : '주 상담에 해당하는 화자를 먼저 선택하세요.';
+  $('reviewItems').textContent = chosen.length ? `확인 표시 ${chosen.filter(s=>(s.review_reasons||[]).length).length}구간 · 필요한 경우 아래 검토를 펼치세요.` : '모든 화자가 선택되었습니다. 옆자리 화자나 발언을 체크 해제하세요.';
   updateButtons();
 }
 
@@ -399,7 +380,7 @@ function textSegments(text) {
       start: null,
       end: null,
       text: content.trim(),
-      included: false
+      included: true
     });
   }
   return output;
@@ -427,7 +408,7 @@ function applyTerms(rows) {
 function editableSegments(data) {
   if (Array.isArray(data.segments) && data.segments.length) return applyTerms(data.segments.map(s => ({
     ...s,
-    included: false
+    included: true
   })));
   return applyTerms(textSegments(data.transcript));
 }
@@ -471,10 +452,13 @@ $('selectNone').onclick = () => {
   renderSegments();
 };
 $('review').onchange = updateButtons;
+$('consent').onchange = updateButtons;
 $('terms').oninput = invalidate;
 $('clearAudio').onclick = () => clearSession(false);
 $('reset').onclick = () => clearSession(true);
 $('start').onclick = async () => {
+  if (!$('consent').checked) return say('외부 전송에 동의한 뒤 녹음을 시작하세요.', true);
+  if (busy || preparing || recorder) return;
   let version = epoch;
   try {
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) throw Error('Chrome/Edge에서 HTTPS 주소 또는 localhost로 접속하고 마이크 권한을 허용하세요.');
@@ -504,8 +488,7 @@ $('start').onclick = async () => {
       $('visitMode').value = 'auto';
       $('complaint').checked = false;
     }
-    resultTab('history');
-    $('pasteTranscript').value = '';
+      $('pasteTranscript').value = '';
     stream = next;
     segments = [];
     clearDiagnostics();
@@ -549,8 +532,7 @@ $('start').onclick = async () => {
       previewAudio();
       updateButtons();
       if (blob.size > 20 * 1024 * 1024) return say('녹음이 20MB를 초과했습니다. 더 짧게 녹음하세요.', true);
-      if ($('consent').checked) $('transcribe').click();
-      else say('외부 전송 동의 후 전사를 시작하세요.');
+      if ($('consent').checked) analyzeRecording();
     };
     recorder.onerror = () => {
       releaseAudio();
@@ -580,7 +562,9 @@ $('start').onclick = async () => {
 $('stop').onclick = () => {
   if (recorder?.state === 'recording') recorder.stop();
 };
-$('transcribe').onclick = async () => {
+async function analyzeRecording() {
+  if (busy || preparing || recorder) return;
+  $('transcribe').hidden = true;
   if (!serverCompatible) return say('화면과 서버 버전을 먼저 확인하세요.', true);
   if (authRequired && !authenticated) return say('체험 코드로 로그인하세요.', true);
   if (!blob) return say('먼저 마이크로 녹음하세요.', true);
@@ -626,7 +610,10 @@ $('transcribe').onclick = async () => {
     say(data.warning);
     document.querySelectorAll('.steps span')[1].classList.add('active');
   } catch (e) {
-    if (version === epoch && e.name !== 'AbortError') say(e.message, true);
+    if (version === epoch && e.name !== 'AbortError') {
+      $('transcribe').hidden = !blob;
+      say(e.message, true);
+    }
   } finally {
     if (version === epoch) {
       busy = false;
@@ -634,7 +621,8 @@ $('transcribe').onclick = async () => {
       updateButtons();
     }
   }
-};
+}
+$('transcribe').onclick = analyzeRecording;
 
 function maskLocal(text) {
   let out = text.replace(/\b\d{6}\s*[-–]?\s*[1-8]\d{6}\b/g, '[주민번호]').replace(/0?1[016789][- .]?\d{3,4}[- .]?\d{4}/g, '[전화번호]').replace(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/g, '[이메일]');
@@ -678,14 +666,15 @@ $('summarize').onclick = async () => {
       })
     }));
     if (version !== epoch) return;
-    resultTab('history');
-    record = data.record;
+      record = data.record;
     tagGroups = (data.classifications || []).map(row => ({
       ...row,
       included: true
     }));
     renderTags();
     $('output').value = data.line;
+    previousTagLine = selectedTags().join(' ');
+    syncTagsToOutput();
     $('evidence').replaceChildren();
     const quotes = [...new Set(Object.values(data.evidence || {}).flat())];
     for (const quote of quotes) {
@@ -725,6 +714,15 @@ function selectedTags() {
   return tags;
 }
 
+function syncTagsToOutput() {
+  const output = $('output');
+  const lines = output.value.split('\n');
+  if (previousTagLine && lines[lines.length - 1].trim() === previousTagLine) lines.pop();
+  previousTagLine = selectedTags().join(' ');
+  const history = lines.join('\n').trimEnd();
+  output.value = history + (previousTagLine ? '\n' + previousTagLine : '');
+}
+
 function renderTags() {
   const box = $('hashtagList');
   box.replaceChildren();
@@ -740,6 +738,7 @@ function renderTags() {
     check.onchange = () => {
       row.included = check.checked;
       $('copyTags').disabled = !selectedTags().length;
+      syncTagsToOutput();
     };
     const label = document.createElement('span');
     label.textContent = row.group_tag + ' ' + row.tag;

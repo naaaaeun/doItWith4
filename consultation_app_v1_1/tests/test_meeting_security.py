@@ -77,7 +77,7 @@ class ComplaintTests(unittest.TestCase):
     def test_unfounded_complaint_reason_is_not_kept(self):
         body, _ = self.summary(reason="담당자가 부당하게 거부함", evidence=["S999"])
         self.assertNotIn("부당하게", body["line"])
-        self.assertIn("불만 사유: 구체적인 불만 사유 확인 필요", body["line"])
+        self.assertNotIn("불만 사유:", body["line"])
 
 
 class SecurityTests(unittest.TestCase):

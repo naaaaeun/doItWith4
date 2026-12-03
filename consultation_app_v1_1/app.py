@@ -49,8 +49,8 @@ from record_policy import visit_label, history_line
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.5.1"
-BUILD = "clova-speech-1"
+VERSION = "1.5.2"
+BUILD = "clova-workflow-2"
 
 
 @asynccontextmanager
@@ -161,7 +161,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.5.1-clova-r1" in html
+            and "?v=1.5.2-clova-r2" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -646,7 +646,7 @@ async def transcribe(request: Request):
             "review_count": sum(bool(row["review_reasons"]) for row in segments),
             "term_change_count": sum(len(row["term_changes"]) for row in segments),
             "asr_refined_count": 0,
-            "warning": "CLOVA Speech 분석 완료. 주 상담 화자를 선택하고 확인 표시를 검토하세요.",
+            "warning": "CLOVA Speech 분석 완료. 옆자리 화자·발언을 체크 해제하고 확인 표시를 검토하세요.",
         }
 
     if (
@@ -913,7 +913,7 @@ async def summary(body: SummaryRequest, request: Request):
     )
     if body.is_complaint:
         fields["complaint_reason"] = "불만 사유"
-        instruction += " 이 상담은 불만 민원으로 지정되었다. complaint_reason에는 선택된 발언에 실제로 나타난 구체적인 불만 원인만 요약한다. 말투나 불만 체크 자체를 근거로 잘못·책임·감정을 추정하지 마라. 원인 발언이 없으면 확인 필요, 근거는 빈 배열이다."
+        instruction += " 이 상담은 불만 민원으로 지정되었다. complaint_reason에는 선택된 발언에 실제로 나타난 구체적인 불만 원인만 요약한다. 말투나 불만 체크 자체를 근거로 잘못·책임·감정을 추정하지 마라. 원인 발언이 없으면 빈 문자열, 근거는 빈 배열이다."
         schema["properties"]["record"]["properties"]["complaint_reason"] = {
             "type": "string"
         }
@@ -992,7 +992,7 @@ async def summary(body: SummaryRequest, request: Request):
         record["visit_status"], evidence["visit_status"], masked, body.visit_mode
     )
     warnings = [w for w in warnings if not w.startswith(FIELDS["visit_status"] + ":")]
-    line = history_line(record, is_complaint=body.is_complaint)
+    line = history_line(record, is_complaint=body.is_complaint, hashtags=hashtags)
     return {
         "record": record,
         "line": line,

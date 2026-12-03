@@ -182,8 +182,8 @@ const sandbox = {
     if (url === '/api/status') return {
       ok: true,
       json: async () => ({
-        version: '1.5.1',
-        build: 'clova-speech-1',
+        version: '1.5.2',
+        build: 'clova-workflow-2',
         assets_ready: true,
         auth_required: true,
         authenticated,
@@ -223,7 +223,7 @@ const sandbox = {
         ok: true,
         json: async () => ({
           record: fields,
-          line: '본인내방 / 자동이체 문의 / 안내 / 납부 / 추가 일정 언급 없음',
+          line: '본인내방 / 자동이체 문의 / 안내 / 납부\n#납부상담 #지역임의납부',
           evidence: {},
           warnings: [],
           visit_basis: 'default',
@@ -256,11 +256,9 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal(ids.has('consultationCategory'), false);
   $('complaint').checked = true;
   $('complaint').onchange();
-  $('hashtagTab').click();
-  assert.equal($('historyPanel').hidden, true);
-  assert.equal($('hashtagPanel').hidden, false);
-  $('historyTab').click();
-  assert.equal($('hashtagPanel').hidden, true);
+  assert.equal(ids.has('hashtagTab'), false);
+  $('consent').checked = true;
+  $('consent').onchange();
   $('micDevice').value = 'near-mic';
   await $('start').click();
   assert.equal(lastConstraints.audio.deviceId.exact, 'near-mic');
@@ -268,18 +266,17 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal($('complaint').disabled, false);
   $('stop').click();
   assert.equal($('audioPreview').hidden, false);
-  $('consent').checked = true;
-  await $('transcribe').click();
+  await new Promise(setImmediate);
   assert.equal('X-Consultation-Category' in audioOptions.headers, false);
   assert.equal($('speakers').querySelectorAll('input').length, 7);
-  assert.equal(rows().length, 0);
-  const choose = name => {
+  assert.equal(rows().length, turns.length);
+  assert.ok($('speakers').querySelectorAll('input').every(x => x.checked));
+  const choose = (name, included = true) => {
     const checkbox = $('speakers').querySelectorAll('input').find(x => x.value === name);
-    checkbox.checked = true;
+    checkbox.checked = included;
     checkbox.onchange();
   };
-  choose('화자 1');
-  choose('화자 2');
+  for (const n of [3,4,5,6,7]) choose('화자 ' + n, false);
   assert.equal(rows().length, 3);
   assert.equal(ids.has('date'), false);
   assert.equal(ids.has('fields'), false);
@@ -306,13 +303,14 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal($('historyPanel').hidden, false);
   assert.equal($('hashtagList').children.length, 1);
   assert.equal($('copyTags').disabled, false);
-  $('hashtagTab').click();
-  assert.equal($('hashtagPanel').hidden, false);
+  assert.match($('output').value, /\n#납부상담 #지역임의납부/);
+  $('output').value = $('output').value.replace('자동이체 문의', '수정한 자동이체 문의');
   const tagCheck = $('hashtagList').querySelectorAll('input')[0];
   tagCheck.checked = false;
   tagCheck.onchange();
   assert.equal($('copyTags').disabled, true);
-  $('historyTab').click();
+  assert.match($('output').value, /수정한 자동이체 문의/);
+  assert.doesNotMatch($('output').value, /#납부상담/);
   rows()[1].children[1].click();
   assert.equal($('audioPreview').currentTime, 1);
   $('selectNone').click();
@@ -337,7 +335,7 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal($('transcript').value, '');
   assert.equal($('audioPreview').hidden, true);
   assert.equal(rows().length, 0);
-  $('consent').checked = false;
+  $('consent').checked = true;
   await $('start').click();
   now = 900000;
   for (const t of [...intervals.values()])
