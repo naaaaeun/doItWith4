@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.5.3 · clova-speaker-groups-12';
-const API_BUILD = 'clova-speaker-groups-12';
+const BUILD = '1.5.3 · clova-sentence-turns-13';
+const API_BUILD = 'clova-sentence-turns-13';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{

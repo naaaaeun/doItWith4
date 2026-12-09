@@ -185,7 +185,7 @@ const sandbox = {
       ok: true,
       json: async () => ({
         version: '1.5.3',
-        build: 'clova-speaker-groups-12',
+        build: 'clova-sentence-turns-13',
         assets_ready: true,
         auth_required: true,
         authenticated,

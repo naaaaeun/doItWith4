@@ -171,6 +171,25 @@ def convert_segments(payload):
     return {"segments": converted}, scores
 
 
+def sentence_candidates(segments):
+    """Expose clear sentence boundaries without changing text or audio ranges."""
+    return [
+        {**row, "text": text, "original_text": original}
+        for row in segments
+        for text, original in _sentence_pairs(row)
+    ]
+
+
+def _sentence_pairs(row):
+    text = row["text"]
+    original = row.get("original_text", text)
+    # Preserve the original transcript when an earlier terminology rule changed a row.
+    if text != original:
+        return [(text, original)]
+    sentences = re.split(r"(?<=[.!?。！？])\s+", text)
+    return [(sentence, sentence) for sentence in sentences if sentence]
+
+
 TURN_REFINEMENT = """
 입력은 음성인식이 한 화자로 처리한 상담 발언의 텍스트 배열이다.
 질문과 답변, 고객 요청과 직원 안내처럼 역할 전환이 명확한 경우만 문맥으로 구분하라.
@@ -183,7 +202,7 @@ row는 0부터 시작하는 입력 배열 번호다. A/B/C는 일관된 익명 �
 speaker는 해당 줄의 시작 화자다. 줄 중간에 화자가 바뀌면 switches에 순서대로 넣고, 없으면 빈 배열이다.
 anchor는 바뀐 발언의 첫 어절부터 같은 줄에서 그대로 복사한 유일한 짧은 구절이다.
 줄 중간 전환만 anchor를 붙인다. 원문 전체를 복사하거나 고치지 마라.
-입력의 모든 row를 검토하여 화자를 판단할 수 있는 줄은 빠짐없이 반환한다. 앞뒤 문맥에서도 판단하기 어려운 줄만 생략한다.
+앞줄과 화자가 같아도 모든 row 번호를 각각 반환한다. 한 줄 전체가 같은 화자이면 switches는 []이다. 앞뒤 문맥으로도 판단하기 어려우면 speaker를 "?"로 반환한다.
 """.strip()
 
 
@@ -223,10 +242,20 @@ def apply_turns(segments, result):
                 or label not in ("A", "B", "C")
             ):
                 break
-            at = source["text"].find(anchor)
-            if at <= cuts[-1][0] or source["text"].find(anchor, at + 1) >= 0:
+            # Whitespace and punctuation vary between model output and source ASR.
+            # Match an exact sequence of words and keep the source offsets.
+            words = re.findall(r"\w+", anchor)
+            if not words:
                 break
-            cuts.append((at, label))
+            pattern = r"(?<!\w)" + r"[\W]*".join(map(re.escape, words)) + r"(?!\w)"
+            positions = [
+                match.start()
+                for match in re.finditer(pattern, source["text"])
+                if match.start() > cuts[-1][0]
+            ]
+            if len(positions) != 1:
+                break
+            cuts.append((positions[0], label))
         else:
             parts = []
             for (start, label), (end, _) in zip(

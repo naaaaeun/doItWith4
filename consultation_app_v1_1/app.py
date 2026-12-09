@@ -55,7 +55,7 @@ ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.5.3"
-BUILD = "clova-speaker-groups-12"
+BUILD = "clova-sentence-turns-13"
 
 
 @asynccontextmanager
@@ -170,7 +170,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.5.3-clova-r12" in html
+            and "?v=1.5.3-clova-r13" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -662,6 +662,7 @@ async def transcribe(request: Request):
                 row["review_reasons"].append("화자 미확인 — 직접 확인")
         speaker_count = len({row["speaker"] for row in segments} - {"화자 불명"})
         if speaker_count < 2 and sum(len(row["text"]) for row in segments) <= 6500:
+            candidates = clova_speech.sentence_candidates(segments)
             try:
                 async with asyncio.timeout(25):
                     result = await api_call(
@@ -679,7 +680,7 @@ async def transcribe(request: Request):
                                     "content": json.dumps(
                                         [
                                             mask_pii(row["text"], terms)
-                                            for row in segments
+                                            for row in candidates
                                         ],
                                         ensure_ascii=False,
                                     ),
@@ -690,9 +691,11 @@ async def transcribe(request: Request):
                 calls += 1
                 choice = result["choices"][0]
                 if choice.get("finish_reason") == "stop":
-                    segments = clova_speech.apply_turns(
-                        segments, json.loads(choice["message"]["content"])
+                    refined = clova_speech.apply_turns(
+                        candidates, json.loads(choice["message"]["content"])
                     )
+                    if refined is not candidates:
+                        segments = refined
             except (
                 HTTPException,
                 TimeoutError,

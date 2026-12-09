@@ -99,13 +99,8 @@ class ClovaFlowTests(unittest.TestCase):
         raw = {"segments": [{**RESULT["segments"][0], "text": text}]}
         proposal = {
             "turns": [
-                {
-                    "row": 0,
-                    "speaker": "A",
-                    "switches": [
-                        {"speaker": "B", "anchor": "노령연금 신청하러"},
-                    ],
-                }
+                {"row": 0, "speaker": "A", "switches": []},
+                {"row": 1, "speaker": "B", "switches": []},
             ]
         }
         reply = {
@@ -135,7 +130,10 @@ class ClovaFlowTests(unittest.TestCase):
         self.assertEqual(data["api_calls_reserved"], 2)
         fallback.assert_awaited_once()
         sent = fallback.call_args.args[0]
-        self.assertEqual(json.loads(sent["messages"][1]["content"]), [text])
+        self.assertEqual(
+            json.loads(sent["messages"][1]["content"]),
+            ["무슨 일로 오셨어요?", "노령연금 신청하러 왔어요."],
+        )
 
     def test_partial_refinement_keeps_unassigned_clova_labels(self):
         segments = [
