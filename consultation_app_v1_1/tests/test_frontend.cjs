@@ -110,10 +110,12 @@ const turns = [
   ['화자 4', '옆자리 4'],
   ['화자 5', '옆자리 5'],
   ['화자 6', '옆자리 6'],
-  ['화자 7', '옆자리 7']
+  ['화자 7', '옆자리 7'],
+  ['화자 8', '분류되지 않았지만 남겨야 할 발언']
 ].map(([speaker, text], id) => ({
   id,
   speaker,
+  speaker_unassigned: speaker === '화자 8',
   text,
   start: id,
   end: id + .8
@@ -183,7 +185,7 @@ const sandbox = {
       ok: true,
       json: async () => ({
         version: '1.5.3',
-        build: 'clova-speaker-retain-11',
+        build: 'clova-speaker-groups-12',
         assets_ready: true,
         auth_required: true,
         authenticated,
@@ -278,7 +280,8 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
     checkbox.onchange();
   };
   for (const n of [3,4,5,6,7]) choose('화자 ' + n, false);
-  assert.equal(rows().length, 3);
+  assert.equal(rows().length, 4);
+  assert.match($('selectionCount').textContent, /화자 2명/);
   assert.equal(ids.has('date'), false);
   assert.equal(ids.has('fields'), false);
   let check = rows()[2].children[0];
@@ -291,6 +294,7 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   side.onchange();
   await $('summarize').click();
   assert.match(summaryPayload.transcript, /주 상담 안내/);
+  assert.match(summaryPayload.transcript, /화자 미분류: 분류되지 않았지만 남겨야 할 발언/);
   assert.doesNotMatch(summaryPayload.transcript, /잘못 묶인|옆자리 4/);
   assert.equal('demo' in summaryPayload, false);
   assert.match($('output').value, /자동이체/);
@@ -341,6 +345,7 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   choose('화자 A');
   choose('화자 B');
   assert.equal(rows().length, 3);
+  assert.match($('selectionCount').textContent, /화자 2명/);
   const exclude = rows()[2].children[0];
   exclude.checked = false;
   exclude.onchange();

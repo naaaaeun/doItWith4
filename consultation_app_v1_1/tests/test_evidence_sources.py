@@ -223,5 +223,5 @@ class EvidenceSourceTests(unittest.TestCase):
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
         self.assertEqual(data["version"], "1.5.3")
-        self.assertEqual(data["build"], "clova-speaker-retain-11")
+        self.assertEqual(data["build"], "clova-speaker-groups-12")
         self.assertTrue(data["assets_ready"])

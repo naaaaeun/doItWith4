@@ -158,7 +158,10 @@ class ClovaFlowTests(unittest.TestCase):
         self.assertEqual(
             [row["speaker"] for row in refined[:3]], ["화자 A", "화자 B", "화자 A"]
         )
-        self.assertEqual(refined[3:], segments[3:])
+        self.assertEqual(
+            refined[3:],
+            [{**row, "speaker_unassigned": True} for row in segments[3:]],
+        )
         self.assertEqual(
             [row["text"] for row in refined], [row["text"] for row in segments]
         )

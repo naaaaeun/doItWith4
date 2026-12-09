@@ -55,7 +55,7 @@ ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.5.3"
-BUILD = "clova-speaker-retain-11"
+BUILD = "clova-speaker-groups-12"
 
 
 @asynccontextmanager
@@ -170,7 +170,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.5.3-clova-r11" in html
+            and "?v=1.5.3-clova-r12" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -705,7 +705,8 @@ async def transcribe(request: Request):
         segments = refine_with_neighbors(segments)
         return {
             "transcript": "\n".join(
-                f"{row['speaker']}: {row['text']}" for row in segments
+                f"{'화자 미분류' if row.get('speaker_unassigned') else row['speaker']}: {row['text']}"
+                for row in segments
             ),
             "segments": segments,
             "audio_quality": quality,

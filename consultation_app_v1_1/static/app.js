@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.5.3 · clova-speaker-retain-11';
-const API_BUILD = 'clova-speaker-retain-11';
+const BUILD = '1.5.3 · clova-speaker-groups-12';
+const API_BUILD = 'clova-speaker-groups-12';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -221,13 +221,13 @@ function clearSession(all = false) {
 }
 
 function selectedText() {
-  return segments.filter(s => s.included && s.text.trim()).map(s => `${s.speaker}: ${s.text.trim()}`).join('\n');
+  return segments.filter(s => s.included && s.text.trim()).map(s => `${s.speaker_unassigned ? '화자 미분류' : s.speaker}: ${s.text.trim()}`).join('\n');
 }
 
 function syncTranscript() {
   $('transcript').value = selectedText();
   const chosen = segments.filter(x => x.included && x.text.trim());
-  $('selectionCount').textContent = `선택한 화자 ${new Set(chosen.map(x=>x.speaker)).size}명 · ${chosen.length}개 발언 포함`;
+  $('selectionCount').textContent = `선택한 화자 ${new Set(chosen.filter(s => !s.speaker_unassigned && s.speaker !== '화자 불명').map(s => s.speaker)).size}명 · ${chosen.length}개 발언 포함`;
   const reviewCount = chosen.filter(s => (s.review_reasons || []).length).length;
   $('reviewItems').textContent = chosen.length ? (reviewCount ? `전사 확인이 필요한 발언 ${reviewCount}개` : '') : '상담에 포함할 발언을 선택하세요.';
   updateButtons();
@@ -236,8 +236,8 @@ function syncTranscript() {
 function speakerControls() {
   const box = $('speakers');
   box.replaceChildren();
-  for (const name of new Set(segments.filter(s => s.text.trim()).map(s => s.speaker))) {
-    const group = segments.filter(s => s.speaker === name && s.text.trim()),
+  for (const name of new Set(segments.filter(s => !s.speaker_unassigned && s.text.trim()).map(s => s.speaker))) {
+    const group = segments.filter(s => !s.speaker_unassigned && s.speaker === name && s.text.trim()),
       card = document.createElement('div');
     card.className = 'speaker-card';
     const label = document.createElement('label'),
@@ -247,7 +247,7 @@ function speakerControls() {
     input.checked = group.every(s => s.included);
     input.indeterminate = !input.checked && group.some(s => s.included);
     input.onchange = () => {
-      segments.filter(s => s.speaker === name).forEach(s => s.included = input.checked);
+      segments.filter(s => !s.speaker_unassigned && s.speaker === name).forEach(s => s.included = input.checked);
       invalidate();
       renderSegments();
     };
@@ -306,10 +306,11 @@ function renderSegments() {
     const name = document.createElement('input');
     name.className = 'speaker-name';
     name.type = 'text';
-    name.value = s.speaker;
+    name.value = s.speaker_unassigned ? '화자 미분류' : s.speaker;
     name.maxLength = 30;
     name.setAttribute('aria-label', '발언 화자 수정');
     name.onchange = () => {
+      s.speaker_unassigned = false;
       s.speaker = name.value.replace(/[:：\r\n]/g, ' ').trim() || '화자 불명';
       invalidate();
       renderSegments();
