@@ -7,7 +7,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from app import app
-from clova_speech import recognize, convert_segments
+from clova_speech import apply_turns, recognize, convert_segments
 from test_diarization import wav
 
 ENV = {
@@ -75,8 +75,77 @@ class ClovaTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(converted["segments"][1]["speaker"], "2")
         self.assertEqual(confidence, [0.95, 0.55])
 
+    def test_original_label_survives_unedited_speaker_metadata(self):
+        row = RESULT["segments"][0]
+        converted, _ = convert_segments(
+            {
+                "segments": [
+                    row,
+                    {**row, "diarization": {"label": "2"}},
+                    {
+                        **row,
+                        "speaker": {"label": "3", "edited": True},
+                        "diarization": {"label": "2"},
+                    },
+                ]
+            }
+        )
+        self.assertEqual([r["speaker"] for r in converted["segments"]], ["1", "2", "3"])
+
 
 class ClovaFlowTests(unittest.TestCase):
+    def test_one_detected_speaker_gets_automatic_contextual_split(self):
+        text = "무슨 일로 오셨어요? 노령연금 신청하러 왔어요."
+        raw = {"segments": [{**RESULT["segments"][0], "text": text}]}
+        proposal = {
+            "turns": [
+                [
+                    {"speaker": "A", "text": "무슨 일로 오셨어요?"},
+                    {"speaker": "B", "text": "노령연금 신청하러 왔어요."},
+                ]
+            ]
+        }
+        reply = {
+            "choices": [
+                {"finish_reason": "stop", "message": {"content": json.dumps(proposal)}}
+            ]
+        }
+        with (
+            patch.dict(os.environ, ENV),
+            patch("app.reserve_api_call"),
+            patch("clova_speech.recognize", new_callable=AsyncMock, return_value=raw),
+            patch(
+                "app.api_call", new_callable=AsyncMock, return_value=reply
+            ) as fallback,
+        ):
+            response = TestClient(app).post(
+                "/api/transcribe",
+                headers={"X-Consent": "true", "X-Audio-Extension": ".wav"},
+                content=wav(),
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertEqual(
+            [row["speaker"] for row in data["segments"]], ["화자 A", "화자 B"]
+        )
+        self.assertEqual(" ".join(row["text"] for row in data["segments"]), text)
+        self.assertEqual(data["api_calls_reserved"], 2)
+        fallback.assert_awaited_once()
+        sent = fallback.call_args.args[0]
+        self.assertEqual(json.loads(sent["messages"][1]["content"]), [text])
+
+    def test_contextual_split_rejects_dropped_or_changed_words(self):
+        segments = [{"text": "접수했나요? 아직입니다."}]
+        proposal = {
+            "turns": [
+                [
+                    {"speaker": "A", "text": "접수했나요?"},
+                    {"speaker": "B", "text": "완료했습니다."},
+                ]
+            ]
+        }
+        self.assertIs(apply_turns(segments, proposal), segments)
+
     def test_clova_route_masks_and_flags_without_openai_audio(self):
         with (
             patch.dict(os.environ, ENV),

@@ -23,12 +23,73 @@ def response():
 
 
 class EvidenceSourceTests(unittest.TestCase):
+    def test_retains_final_fee_request_without_promoting_possible_duration(self):
+        from record_policy import retain_explicit_details
+
+        record = {"request": "추납 문의", "action": "최대 119개월 가능 안내"}
+        evidence = {"action": []}
+        sources = source_rows(
+            "화자 1: 최대 119개월 가능합니다.\n"
+            "화자 2: 그럼 96,230원 기준으로 추납 접수해 주세요."
+        )
+        retain_explicit_details(record, evidence, sources)
+        self.assertIn("96,230원 기준 추납 신청 요청", record["action"])
+        self.assertNotIn("119개월 기준 추납 신청", record["action"])
+        self.assertEqual(evidence["action"], [sources["S2"]])
+
+    def test_summary_recovers_stated_payment_details_omitted_by_model(self):
+        transcript = (
+            TEXT + "\n화자 A: 그럼 그냥 일시납으로 해 주세요."
+            "\n화자 B: 문자로 가상계좌 보내 드릴 테니까 다음 달 말일까지 이체해 주세요."
+            "\n화자 B: 예상연금액은 52만 원에서 72만 원으로 오르시는데요."
+        )
+        result = {
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "message": {
+                        "content": json.dumps({**response(), "classifications": []})
+                    },
+                }
+            ]
+        }
+        with patch("app.api_call", new_callable=AsyncMock, return_value=result) as paid:
+            r = TestClient(app).post(
+                "/api/summary", json={"transcript": transcript, "reviewed": True}
+            )
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        for expected in ("일시납 선택", "가상계좌 발송 예정", "52만 원에서 72만 원"):
+            self.assertIn(expected, body["line"])
+        self.assertNotIn("접수 완료", body["line"])
+        self.assertIn(
+            "화자 A: 그럼 그냥 일시납으로 해 주세요.", body["evidence"]["action"]
+        )
+        paid.assert_awaited_once()
+
     def test_ids_resolve_to_original_speech_not_model_copied_quote(self):
         record, quotes, warnings = checked_record(response(), TEXT, "")
         self.assertEqual(record["request"], "연금 신청 문의")
         self.assertEqual(record["visit_status"], "확인 필요")
         self.assertIn("자동이체로 해드릴 거예요.", quotes["action"][1])
         self.assertFalse(warnings)
+
+    def test_retains_explicit_first_payment_and_separate_pension_notices(self):
+        from record_policy import retain_explicit_details
+
+        record = {"action": "노령연금 상담"}
+        evidence = {"action": []}
+        sources = source_rows(
+            "화자 1: 2027년 1월 25일에 첫 지급 예정입니다.\n"
+            "화자 1: 분할연금제도를 설명드리겠습니다.\n"
+            "화자 1: 급여의 중복조정에 대해서도 안내드리겠습니다.\n"
+            "화자 1: 매달 25일에 연금이 지급됩니다."
+        )
+        retain_explicit_details(record, evidence, sources)
+        self.assertIn("2027년 1월 25일 첫 지급 예정", record["action"])
+        self.assertIn("분할연금 제도 안내", record["action"])
+        self.assertIn("중복급여 조정 안내", record["action"])
+        self.assertEqual(evidence["action"], list(sources.values())[:3])
 
     def test_whitespace_only_differences_preserve_supported_field(self):
         data = response()
@@ -108,6 +169,6 @@ class EvidenceSourceTests(unittest.TestCase):
 
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
-        self.assertEqual(data["version"], "1.5.2")
-        self.assertEqual(data["build"], "clova-workflow-2")
+        self.assertEqual(data["version"], "1.5.3")
+        self.assertEqual(data["build"], "clova-decisions-5")
         self.assertTrue(data["assets_ready"])

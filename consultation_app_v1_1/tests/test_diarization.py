@@ -144,15 +144,16 @@ class DiarizationTests(unittest.TestCase):
         quota.assert_called_once()
         client.post.assert_awaited_once()
 
-    def test_ui_removes_upload_demo_and_json_download(self):
+    def test_ui_hides_developer_upload_and_omits_demo_and_json_download(self):
         html = TestClient(app).get("/").text
-        for marker in ['id="demo"', 'type="file"', 'id="download"']:
+        for marker in ['id="demo"', 'id="download"']:
             self.assertNotIn(marker, html)
         for marker in [
+            'id="devUpload" hidden',
             'id="keepAudio"',
             'id="segmentList"',
             "최대 15분",
-            "v=1.5.2-clova-r2",
+            "v=1.5.3-clova-r5",
         ]:
             self.assertIn(marker, html)
 

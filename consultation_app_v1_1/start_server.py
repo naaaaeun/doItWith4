@@ -20,7 +20,7 @@ def main():
             )
             return 1
     if not os.environ.get("OPENAI_API_KEY"):
-        print("상담이음 v1.5.2 · API 키는 이 실행 동안만 사용합니다.")
+        print("상담이음 v1.5.3 · API 키는 이 실행 동안만 사용합니다.")
         print("API 키를 입력하세요. 비워두면 음성 분석·초안 생성은 사용할 수 없습니다.")
         key = getpass.getpass("API key (hidden): ").strip()
         if key:

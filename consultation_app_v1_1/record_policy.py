@@ -27,6 +27,12 @@ VISIT_RULES = [
 def visit_label(value, evidence, transcript, mode="auto"):
     if mode in MANUAL_VISIT:
         return MANUAL_VISIT[mode], [], "manual"
+    for line in transcript.splitlines():
+        if re.search(
+            r"본인\s*(?:및|과)\s*배우자(?:가|께서)?\s*(?:내방|동반\s*방문)",
+            line,
+        ):
+            return "본인 및 배우자 내방", [line], "speech"
     for label, pattern in VISIT_RULES:
         line = next(
             (
@@ -42,6 +48,93 @@ def visit_label(value, evidence, transcript, mode="auto"):
         return value, evidence, "speech"
     # Workflow default, not a claim that identity was verified.
     return "본인내방", [], "default"
+
+
+def retain_explicit_details(record, evidence, sources):
+    """Keep directly stated decisions and notices missed by the draft."""
+    statements = [
+        (re.sub(r"^[^:：]{1,40}[:：]\s*", "", line), line) for line in sources.values()
+    ]
+    choices = {}
+    for speech, line in statements:
+        for match in re.finditer(
+            r"(일시납|분할\s*납부)(?:으로|로)\s*(?:해\s*주세요|부탁드려요|할게요)",
+            speech,
+        ):
+            choices[re.sub(r"\s+", "", match[1])] = line
+    details = []
+    if len(choices) == 1:
+        choice, line = next(iter(choices.items()))
+        details.append((choice + " 선택", (choice + "선택",), line))
+
+    applications = {}
+    for speech, line in statements:
+        match = re.search(
+            r"(\d{1,3}\s*개월|(?:\d+\s*만\s*)?[\d,]+\s*원)"
+            r"(?:\s*기준)?(?:으로|로)\s*(?:추납\s*)?(?:신청|접수)"
+            r"\s*(?:해\s*주세요|부탁드려요|할게요)",
+            speech,
+        )
+        if match and ("추납" in speech or "추납" in record["request"]):
+            value = match[1]
+            applications[re.sub(r"[,\s]", "", value)] = (value, line)
+    for values in (
+        [item for key, item in applications.items() if key.endswith("개월")],
+        [item for key, item in applications.items() if key.endswith("원")],
+    ):
+        if len(values) == 1:
+            value, line = values[0]
+            details.append(
+                (f"{value} 기준 추납 신청 요청", (f"{value} 기준 추납 신청",), line)
+            )
+
+    for speech, line in statements:
+        if re.search(r"가상\s*계좌(?:를)?\s*(?:보내\s*드릴|발송할)", speech):
+            details.append(("가상계좌 발송 예정 안내", ("가상계좌",), line))
+        estimate = re.search(
+            r"예상\s*연금액(?:은|이)?\s*([\d,]+\s*만\s*원)에서\s*"
+            r"([\d,]+\s*만\s*원)(?:으로|까지)\s*(?:오르|증가|인상)",
+            speech,
+        )
+        if estimate:
+            before, after = estimate.groups()
+            text = f"예상연금액 {before}에서 {after}로 증가 안내"
+            details.append((text, (before, after), line))
+        first_payment = re.search(
+            r"(\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일)(?:에|부터)?\s*"
+            r"(?:첫\s*지급|처음\s*지급)\s*(?:예정|됩니다|받으)",
+            speech,
+        )
+        if first_payment:
+            date = first_payment[1]
+            details.append((f"{date} 첫 지급 예정 안내", (date,), line))
+        for pattern, notice, markers in (
+            (
+                r"분할\s*연금(?:제도)?(?:을|를|에\s*대해(?:서)?(?:도)?|도)?\s*(?:안내드리|설명드리)",
+                "분할연금 제도 안내",
+                ("분할연금",),
+            ),
+            (
+                r"(?:급여의\s*중복\s*조정|중복\s*급여\s*조정)(?:을|를|에\s*대해(?:서)?(?:도)?|도)?\s*(?:안내드리|설명드리)",
+                "중복급여 조정 안내",
+                ("중복급여", "조정"),
+            ),
+        ):
+            if re.search(pattern, speech):
+                details.append((notice, markers, line))
+
+    action = record["action"]
+    for text, markers, source in details:
+        compact = re.sub(r"\s+", "", " ".join(record.values()))
+        if all(re.sub(r"\s+", "", marker) in compact for marker in markers):
+            continue
+        if not action or action == "확인 필요":
+            action = text
+        else:
+            action = f"{action.rstrip('.。 ')}\n{text}"
+        record["action"] = action
+        if source not in evidence["action"]:
+            evidence["action"].append(source)
 
 
 def history_line(record, is_complaint=False, hashtags=()):
@@ -69,13 +162,15 @@ def history_line(record, is_complaint=False, hashtags=()):
         return value
 
     for key in fields:
-        value = informative(record.get(key, ""))
-        if key == "visit_status" and not value:
-            value = "본인내방"
-        normalized = re.sub(r"\s+", "", value)
-        if value and normalized not in seen:
-            parts.append(value)
-            seen.add(normalized)
+        raw = record.get(key, "") or ""
+        for item in raw.splitlines() if key == "action" else [raw]:
+            value = informative(item)
+            if key == "visit_status" and not value:
+                value = "본인내방"
+            normalized = re.sub(r"\s+", "", value)
+            if value and normalized not in seen:
+                parts.append(value)
+                seen.add(normalized)
     if is_complaint:
         reason = informative(
             re.sub(
