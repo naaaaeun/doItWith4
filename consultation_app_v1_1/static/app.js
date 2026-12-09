@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.5.3 · clova-decisions-5';
-const API_BUILD = 'clova-decisions-5';
+const BUILD = '1.5.3 · clova-turn-anchors-6';
+const API_BUILD = 'clova-turn-anchors-6';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let asrName = "CLOVA Speech", asrCalls = 1;

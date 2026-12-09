@@ -1,5 +1,5 @@
-# v1.5.3 clova-decisions-5 검증
+# v1.5.3 clova-turn-anchors-6 검증
 
-- Python 회귀 테스트 145개와 Ruff·JavaScript 검사 통과.
-- 브라우저 녹음 요청 옵션, 최종 보험료 기준 요청 보존과 최대 가능 개월 수의 과잉 추정 방지 확인.
-- 실제 스피커 재생 녹음의 화자 구분 품질과 Render 배포는 별도 확인.
+- Python 146건과 Ruff, JavaScript 검사 통과.
+- 모의 CLOVA 단일 화자 응답에서 원문 구절 기준으로 화자가 분리되는 경로 및 기존 결정 중복 방지 확인.
+- 실제 상담 음원과 Render 배포 품질은 아직 미검증.

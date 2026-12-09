@@ -23,6 +23,19 @@ def response():
 
 
 class EvidenceSourceTests(unittest.TestCase):
+    def test_explicit_details_do_not_repeat_existing_decisions(self):
+        from record_policy import retain_explicit_details
+
+        original = "9만 6230원 기준으로 추납 신청하기로 결정함. 일시납으로 결정함."
+        record = {"request": "추납 문의", "action": original}
+        evidence = {"action": []}
+        sources = source_rows(
+            "화자 2: 9만6230원 기준으로 추납 접수해 주세요.\n"
+            "화자 2: 일시납으로 해 주세요."
+        )
+        retain_explicit_details(record, evidence, sources)
+        self.assertEqual(record["action"], original)
+
     def test_retains_final_fee_request_without_promoting_possible_duration(self):
         from record_policy import retain_explicit_details
 
@@ -170,5 +183,5 @@ class EvidenceSourceTests(unittest.TestCase):
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
         self.assertEqual(data["version"], "1.5.3")
-        self.assertEqual(data["build"], "clova-decisions-5")
+        self.assertEqual(data["build"], "clova-turn-anchors-6")
         self.assertTrue(data["assets_ready"])

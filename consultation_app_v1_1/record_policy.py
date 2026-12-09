@@ -125,8 +125,14 @@ def retain_explicit_details(record, evidence, sources):
 
     action = record["action"]
     for text, markers, source in details:
-        compact = re.sub(r"\s+", "", " ".join(record.values()))
-        if all(re.sub(r"\s+", "", marker) in compact for marker in markers):
+        compact = re.sub(r"[,\s]+", "", " ".join(record.values()))
+        compact = re.sub(r"기준(?:으로|으로서)(?=추납신청)", "기준", compact)
+        compact = re.sub(
+            r"(일시납|분할납부)(?:을|를|으로|로)?(?:최종)?(?:선택|결정)",
+            r"\1선택",
+            compact,
+        )
+        if all(re.sub(r"[,\s]+", "", marker) in compact for marker in markers):
             continue
         if not action or action == "확인 필요":
             action = text
