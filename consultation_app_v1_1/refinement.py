@@ -49,9 +49,9 @@ def refine_with_neighbors(rows):
         nearby = re.sub(r"\s+", "", neighbors)
         revised = original
         change = None
-        if "분할납부" in nearby:
+        if "분할납부" in nearby or re.search(r"분할\s*납부", original):
             phrase = re.search(
-                r"(분할\s*납부)(?:를|로)?\s+두\s*알\s*먹고\s*하게\s*되면(?=\s*어떻게)",
+                r"(분할\s*납부)(?:를|로)?\s*두\s*알\s*(?:먹고\s*)?하게\s*되면(?=\s*(?:어떻게|어떤가요))",
                 original,
             )
             if phrase:

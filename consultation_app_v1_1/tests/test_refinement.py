@@ -32,7 +32,7 @@ class RefinementTests(unittest.TestCase):
         self.assertEqual(rows[2]["text"], texts[2])
 
     def test_context_requires_support_and_leaves_different_valid_term(self):
-        question = "분할납부를 두 알 먹고 하게 되면 어떻게 되나요?"
+        question = "약을 두 알 먹고 하게 되면 어떻게 되나요?"
         lone = refine_with_neighbors(refine_segments([{"text": question}]))
         self.assertEqual(lone[0]["text"], question)
         rows = refine_segments(
@@ -42,6 +42,12 @@ class RefinementTests(unittest.TestCase):
         self.assertEqual(
             refine_with_neighbors(rows)[1]["text"], "일시납부로 하겠습니다."
         )
+
+    def test_distorted_question_corrected_without_a_separate_neighbor_row(self):
+        question = "분할납부를 두알 먹고 하게 되면 어떻게 되나요?"
+        row = refine_with_neighbors(refine_segments([{"text": question}]))[0]
+        self.assertEqual(row["text"], "분할납부하게 되면 어떻게 되나요?")
+        self.assertEqual(row["original_text"], question)
 
     def test_low_confidence_term_correction_uses_neighbor_without_changing_months(self):
         rows = refine_segments(

@@ -23,6 +23,25 @@ def response():
 
 
 class EvidenceSourceTests(unittest.TestCase):
+    def test_compact_clauses_preserve_total_and_do_not_repeat_existing_decisions(self):
+        from record_policy import concise_action, retain_explicit_details
+
+        action = concise_action(
+            "추납 최대 119개월 가능 안내, 납부 금액은 9만 6230원 곱하기 119개월로 약 1145만 원, "
+            "9만 6230원 기준으로 추납 접수 결정, 일시납으로 신청"
+        )
+        record = {"request": "추납 신청", "action": action}
+        evidence = {"action": []}
+        sources = source_rows(
+            "화자 2: 9만6230원 기준으로 추납 접수해 주세요.\n"
+            "화자 2: 일시납으로 해 주세요."
+        )
+        retain_explicit_details(record, evidence, sources)
+        self.assertEqual(record["action"], action)
+        self.assertIn("예상 납부액 약 1145만 원 안내", action.splitlines())
+        self.assertEqual(len(action.splitlines()), 4)
+        self.assertNotIn("곱하기", action)
+
     def test_explicit_details_do_not_repeat_existing_decisions(self):
         from record_policy import retain_explicit_details
 
@@ -204,5 +223,5 @@ class EvidenceSourceTests(unittest.TestCase):
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
         self.assertEqual(data["version"], "1.5.3")
-        self.assertEqual(data["build"], "clova-context-refine-9")
+        self.assertEqual(data["build"], "clova-compact-record-10")
         self.assertTrue(data["assets_ready"])

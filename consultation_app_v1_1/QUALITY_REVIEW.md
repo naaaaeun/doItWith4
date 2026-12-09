@@ -1,5 +1,5 @@
-# v1.5.3 clova-context-refine-9 검증
+# v1.5.3 clova-compact-record-10 검증
 
-- Python 테스트 150개와 Ruff, JavaScript 검사 통과.
-- 질문 보정과 이후 일시납 결정 보존, 주변 용어가 없을 때 원문 유지, 낮은 신뢰도의 용어 보정 시 숫자 보존 확인.
-- 실제 Render 및 CLOVA 음원 결과는 별도 확인.
+- Python 152개 및 Ruff, JavaScript 검사 통과.
+- 별도 인접 발언이 없는 분할납부 질문 보정 및 원문 유지, 산식 생략과 최종 금액·신청 결정 보존 확인.
+- 실제 Render 및 음원 실행은 별도 확인.

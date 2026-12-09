@@ -50,6 +50,26 @@ def visit_label(value, evidence, transcript, mode="auto"):
     return "본인내방", [], "default"
 
 
+def concise_action(action):
+    """Separate record clauses and retain the stated amount in a spoken calculation."""
+    parts = []
+    for clause in re.split(
+        r"\n+|(?<!\d),\s+|(?<=\d),\s+(?!\d{3}(?!\d))|(?<!\d)\.\s+(?=[가-힣])", action
+    ):
+        clause = re.sub(
+            r"^(?:납부\s*금액|추납\s*보험료)(?:은|는|이|가)?\s*"
+            r"(?:\d+\s*만\s*)?[\d,]+\s*원\s*(?:곱하기|[×*])\s*\d+\s*개월"
+            r"\s*(?:로|이어서|이면|해서|을\s*곱하면)?\s*"
+            r"((?:약\s*)?(?:[\d,]+\s*만\s*)?[\d,]*\s*원)"
+            r"(?:\s*(?:예상|안내|입니다|으로\s*안내))?[.。\s]*$",
+            r"예상 납부액 \1 안내",
+            clause.strip(),
+        )
+        if clause:
+            parts.append(clause)
+    return "\n".join(parts)
+
+
 def retain_explicit_details(record, evidence, sources):
     """Keep directly stated decisions and notices missed by the draft."""
     statements = [
@@ -166,11 +186,28 @@ def retain_explicit_details(record, evidence, sources):
             compact,
         )
         requested = re.fullmatch(r"(.+)기준추납신청", comparison(markers[0]))
-        already_decided = requested and re.search(
-            rf"{re.escape(requested[1])}(?:기준)?(?:으로|로)?(?:추납)?(?:신청|접수)(?:하기로|해달라|요청)",
-            compact,
+        action_clauses = [
+            comparison(part) for part in concise_action(action).splitlines()
+        ]
+        already_decided = requested and any(
+            re.search(
+                rf"{re.escape(requested[1])}(?:기준)?(?:으로|로)?(?:추납)?(?:신청|접수)(?:하기로|해달라|요청|결정)",
+                clause,
+            )
+            for clause in action_clauses
         )
-        if already_decided or all(comparison(marker) in compact for marker in markers):
+        payment_selected = text in {"일시납 선택", "분할납부 선택"} and any(
+            re.fullmatch(
+                rf"(?:고객이|민원인이)?{text.split()[0]}(?:으로|로)?(?:신청|납부)(?:함)?[.。]?",
+                clause,
+            )
+            for clause in action_clauses
+        )
+        if (
+            already_decided
+            or payment_selected
+            or all(comparison(marker) in compact for marker in markers)
+        ):
             continue
         if not action or action == "확인 필요":
             action = text

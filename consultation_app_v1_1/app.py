@@ -44,13 +44,18 @@ from taxonomy import classification_schema, taxonomy_payload, validate_classific
 from security import JsonBodyLimitMiddleware
 import clova_speech
 from prompts import HISTORY_INSTRUCTION, HASHTAG_INSTRUCTION
-from record_policy import history_line, retain_explicit_details, visit_label
+from record_policy import (
+    concise_action,
+    history_line,
+    retain_explicit_details,
+    visit_label,
+)
 
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.5.3"
-BUILD = "clova-context-refine-9"
+BUILD = "clova-compact-record-10"
 
 
 @asynccontextmanager
@@ -165,7 +170,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.5.3-clova-r9" in html
+            and "?v=1.5.3-clova-r10" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -1047,7 +1052,7 @@ async def summary(body: SummaryRequest, request: Request):
     action = "\n".join(
         item for line in record["action"].splitlines() if (item := omit_routine(line))
     )
-    record["action"] = action or "주요 안내 내용 확인 필요"
+    record["action"] = concise_action(action) or "주요 안내 내용 확인 필요"
     retain_explicit_details(record, evidence, sources)
     uncertainty = omit_routine(record["uncertainties"], uncertainties=True)
     record["uncertainties"] = uncertainty or "추가 확인사항 언급 없음"
