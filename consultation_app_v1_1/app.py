@@ -38,7 +38,7 @@ from access import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ConfigDict, StrictBool
 from audio_processing import prepare_audio, encode_for_api
-from refinement import refine_segments, TERM_RULES, omit_routine
+from refinement import refine_segments, refine_with_neighbors, TERM_RULES, omit_routine
 from glossary import all_terms, select_terms
 from taxonomy import classification_schema, taxonomy_payload, validate_classifications
 from security import JsonBodyLimitMiddleware
@@ -50,7 +50,7 @@ ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.5.3"
-BUILD = "clova-demo-ui-7"
+BUILD = "clova-context-refine-9"
 
 
 @asynccontextmanager
@@ -165,7 +165,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.5.3-clova-r7" in html
+            and "?v=1.5.3-clova-r9" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -697,6 +697,7 @@ async def transcribe(request: Request):
                 IndexError,
             ):
                 pass
+        segments = refine_with_neighbors(segments)
         return {
             "transcript": "\n".join(
                 f"{row['speaker']}: {row['text']}" for row in segments
@@ -759,6 +760,7 @@ async def transcribe(request: Request):
         refinement_warning = (
             " 원문 보강 요청을 완료하지 못해 화자 전사와 용어 표기 보정만 표시합니다."
         )
+    segments = refine_with_neighbors(segments)
     transcript = "\n".join(f"{row['speaker']}: {row['text']}" for row in segments)
     changes = sum(len(s["term_changes"]) for s in segments)
     flagged = sum(bool(s["review_reasons"]) for s in segments)

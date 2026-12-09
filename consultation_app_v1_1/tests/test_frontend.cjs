@@ -183,7 +183,7 @@ const sandbox = {
       ok: true,
       json: async () => ({
         version: '1.5.3',
-        build: 'clova-demo-ui-7',
+        build: 'clova-context-refine-9',
         assets_ready: true,
         auth_required: true,
         authenticated,

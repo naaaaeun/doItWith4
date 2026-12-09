@@ -7,10 +7,51 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from access import current_user, reserve_api_call
 from app import app, checked_record, FIELDS
-from refinement import normalize_terms, refine_segments, omit_routine
+from refinement import (
+    normalize_terms,
+    refine_segments,
+    refine_with_neighbors,
+    omit_routine,
+)
 
 
 class RefinementTests(unittest.TestCase):
+    def test_context_repairs_question_without_changing_payment_decision(self):
+        question = "분할납부를 두 알 먹고 하게 되면 어떻게 되나요?"
+        texts = [
+            "일시납과 분할납부 중에 어떻게 하실까요?",
+            question,
+            "일시납으로 해 주세요.",
+        ]
+        rows = refine_with_neighbors(
+            refine_segments([{"text": value} for value in texts])
+        )
+        self.assertEqual(rows[1]["text"], "분할납부하게 되면 어떻게 되나요?")
+        self.assertEqual(rows[1]["original_text"], question)
+        self.assertTrue(rows[1]["term_changes"])
+        self.assertEqual(rows[2]["text"], texts[2])
+
+    def test_context_requires_support_and_leaves_different_valid_term(self):
+        question = "분할납부를 두 알 먹고 하게 되면 어떻게 되나요?"
+        lone = refine_with_neighbors(refine_segments([{"text": question}]))
+        self.assertEqual(lone[0]["text"], question)
+        rows = refine_segments(
+            [{"text": "분할납부 안내"}, {"text": "일시납부로 하겠습니다."}]
+        )
+        rows[1]["confidence"] = 0.3
+        self.assertEqual(
+            refine_with_neighbors(rows)[1]["text"], "일시납부로 하겠습니다."
+        )
+
+    def test_low_confidence_term_correction_uses_neighbor_without_changing_months(self):
+        rows = refine_segments(
+            [{"text": "분할납부 안내입니다."}, {"text": "분할납브는 12개월인가요?"}]
+        )
+        rows[1]["confidence"] = 0.55
+        self.assertEqual(
+            refine_with_neighbors(rows)[1]["text"], "분할납부는 12개월인가요?"
+        )
+
     @staticmethod
     def rows(text):
         return [{"id": 0, "speaker": "화자 2", "start": 0, "end": 9, "text": text}]

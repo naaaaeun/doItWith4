@@ -36,6 +36,21 @@ class EvidenceSourceTests(unittest.TestCase):
         retain_explicit_details(record, evidence, sources)
         self.assertEqual(record["action"], original)
 
+    def test_keeps_missing_deadline_without_repeating_paraphrased_decisions(self):
+        from record_policy import retain_explicit_details
+
+        original = "추납 기준으로 9만 6230원으로 접수하기로 결정, 일시납 신청 결정 후 가상계좌 안내"
+        record = {"request": "추납 신청", "action": original}
+        evidence = {"action": []}
+        sources = source_rows(
+            "화자 2: 9만6230원 기준으로 추납 접수해 주세요.\n"
+            "화자 2: 일시납으로 해 주세요.\n"
+            "화자 1: 문자로 가상계좌 보내 드릴 테니까 다음 달 말일 내로만 이체 처리해 주시면 됩니다."
+        )
+        retain_explicit_details(record, evidence, sources)
+        self.assertEqual(record["action"], original + "\n다음 달 말일까지 납부 안내")
+        self.assertEqual(evidence["action"], [sources["S3"]])
+
     def test_retains_final_fee_request_without_promoting_possible_duration(self):
         from record_policy import retain_explicit_details
 
@@ -189,5 +204,5 @@ class EvidenceSourceTests(unittest.TestCase):
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
         self.assertEqual(data["version"], "1.5.3")
-        self.assertEqual(data["build"], "clova-demo-ui-7")
+        self.assertEqual(data["build"], "clova-context-refine-9")
         self.assertTrue(data["assets_ready"])

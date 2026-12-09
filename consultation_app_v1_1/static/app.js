@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.5.3 · clova-demo-ui-7';
-const API_BUILD = 'clova-demo-ui-7';
+const BUILD = '1.5.3 · clova-context-refine-9';
+const API_BUILD = 'clova-context-refine-9';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{

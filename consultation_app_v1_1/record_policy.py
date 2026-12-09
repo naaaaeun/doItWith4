@@ -91,6 +91,15 @@ def retain_explicit_details(record, evidence, sources):
     for speech, line in statements:
         if re.search(r"가상\s*계좌(?:를)?\s*(?:보내\s*드릴|발송할)", speech):
             details.append(("가상계좌 발송 예정 안내", ("가상계좌",), line))
+        deadline = re.search(
+            r"((?:다음\s*달|익월|이번\s*달|당월|\d{1,2}\s*월)\s*말일)"
+            r"\s*(?:내(?:로|에|로만)?|까지(?:만)?)\s*"
+            r"(?:이체|납부)\s*(?:처리\s*)?(?:해\s*주|해\s*주세요|하시면|해야|부탁|바랍니다)",
+            speech,
+        )
+        if deadline:
+            due = deadline[1]
+            details.append((f"{due}까지 납부 안내", (due,), line))
         estimate = re.search(
             r"예상\s*연금액(?:은|이)?\s*([\d,]+\s*만\s*원)에서\s*"
             r"([\d,]+\s*만\s*원)(?:으로|까지)\s*(?:오르|증가|인상)",
@@ -140,6 +149,7 @@ def retain_explicit_details(record, evidence, sources):
 
     def comparison(value):
         value = re.sub(r"[,\s]+", "", value)
+        value = value.replace("익월", "다음달").replace("당월", "이번달")
         return re.sub(
             r"([0-9]{1,8})만([0-9]{0,4})원",
             lambda match: f"{int(match[1]) * 10000 + int(match[2] or '0')}원",
@@ -151,11 +161,16 @@ def retain_explicit_details(record, evidence, sources):
         compact = comparison(" ".join(record.values()))
         compact = re.sub(r"기준(?:으로|으로서)(?=추납신청)", "기준", compact)
         compact = re.sub(
-            r"(일시납|분할납부)(?:을|를|으로|로)?(?:신청하기로|납부하기로)?(?:최종)?(?:선택|결정)",
+            r"(일시납|분할납부)(?:을|를|으로|로)?(?:신청(?:하기로)?|납부(?:하기로)?)?(?:최종)?(?:선택|결정)",
             r"\1선택",
             compact,
         )
-        if all(comparison(marker) in compact for marker in markers):
+        requested = re.fullmatch(r"(.+)기준추납신청", comparison(markers[0]))
+        already_decided = requested and re.search(
+            rf"{re.escape(requested[1])}(?:기준)?(?:으로|로)?(?:추납)?(?:신청|접수)(?:하기로|해달라|요청)",
+            compact,
+        )
+        if already_decided or all(comparison(marker) in compact for marker in markers):
             continue
         if not action or action == "확인 필요":
             action = text

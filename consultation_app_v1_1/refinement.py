@@ -2,6 +2,9 @@
 
 import difflib
 import re
+import unicodedata
+
+from glossary import all_terms
 
 TERM_RULES = [{"from": "농화민", "to": "농어민"}, {"from": "경영차", "to": "경영체"}]
 FARM_CONTEXT = r"농사|경작|농어민|농업|농민|경영체"
@@ -23,6 +26,90 @@ def critical_signature(text):
     units = re.findall(r"\d[\d, .]*\s*(?:만|천|백|원|년|월|일|개월|시|분)", text)
     negatives = re.findall(r"않|없|못|아니|(?<![가-힣])안(?=[ 가-힣])", text)
     return digits, [re.sub(r"\s+", "", u) for u in units], negatives
+
+
+def refine_with_neighbors(rows):
+    """Correct only bounded expressions corroborated by adjacent turns."""
+    terms = {
+        compact
+        for term in all_terms()
+        if re.fullmatch(r"[가-힣]{4,12}", compact := re.sub(r"\s+", "", term))
+    }
+    terms.update(("분할납부", "일시납부"))
+    protected = re.compile(
+        r"완료|미납|기한|미희망|미신청|미접수|취소|철회|거절|확정|불가"
+    )
+    original_rows = [row["text"] for row in rows]
+    for index, row in enumerate(rows):
+        original = row["text"]
+        neighbors = " ".join(
+            original_rows[max(0, index - 2) : index]
+            + original_rows[index + 1 : index + 3]
+        )
+        nearby = re.sub(r"\s+", "", neighbors)
+        revised = original
+        change = None
+        if "분할납부" in nearby:
+            phrase = re.search(
+                r"(분할\s*납부)(?:를|로)?\s+두\s*알\s*먹고\s*하게\s*되면(?=\s*어떻게)",
+                original,
+            )
+            if phrase:
+                replacement = phrase[1] + "하게 되면"
+                revised = (
+                    original[: phrase.start()] + replacement + original[phrase.end() :]
+                )
+                change = {"from": phrase[0], "to": replacement}
+        score = row.get("confidence")
+        if revised == original and isinstance(score, (int, float)) and score < 0.75:
+            candidates = [
+                term for term in terms if term in nearby and not protected.search(term)
+            ]
+            for match in re.finditer(r"(?<![가-힣])[가-힣]{4,14}(?![가-힣])", original):
+                word = match[0]
+                if any(word.startswith(term) for term in terms) or protected.search(
+                    word
+                ):
+                    continue
+                options = set()
+                for term in candidates:
+                    base, suffix = word[: len(term)], word[len(term) :]
+                    if len(base) != len(term) or suffix not in (
+                        "",
+                        "은",
+                        "는",
+                        "이",
+                        "가",
+                        "을",
+                        "를",
+                        "에",
+                        "도",
+                        "으로",
+                        "로",
+                    ):
+                        continue
+                    if sum(a != b for a, b in zip(base, term)) != 1:
+                        continue
+                    a = unicodedata.normalize("NFD", base)
+                    b = unicodedata.normalize("NFD", term)
+                    if (
+                        difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+                        >= 0.87
+                    ):
+                        options.add(term + suffix)
+                if len(options) == 1:
+                    replacement = options.pop()
+                    revised = (
+                        original[: match.start()]
+                        + replacement
+                        + original[match.end() :]
+                    )
+                    change = {"from": word, "to": replacement}
+                    break
+        if change and critical_signature(revised) == critical_signature(original):
+            row["term_changes"].append(change)
+            row["text"] = revised
+    return rows
 
 
 def refine_segments(segments, asr_text=""):
