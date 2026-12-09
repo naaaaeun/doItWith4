@@ -87,10 +87,19 @@ async def recognize(wav_bytes):
                 f"CLOVA Speech 요청 실패 (HTTP {response.status_code}). 도메인 설정·이용 한도를 확인하세요.",
             )
         payload = response.json()
-        if not isinstance(payload, dict) or payload.get("result") != "COMPLETED":
+        result = payload.get("result") if isinstance(payload, dict) else None
+        if result != "COMPLETED":
+            status = (
+                result
+                if isinstance(result, str) and re.fullmatch(r"[A-Z][A-Z_]{0,31}", result)
+                else "상태값 없음"
+            )
+            code = payload.get("errorCode") if isinstance(payload, dict) else None
+            safe_code = str(code) if isinstance(code, (int, str)) else ""
+            code_note = f", 오류 코드 {safe_code}" if re.fullmatch(r"[0-9]{1,12}", safe_code) else ""
             raise HTTPException(
                 502,
-                "CLOVA Speech 인식이 완료되지 않았습니다. 도메인과 이용 한도를 확인하세요.",
+                f"CLOVA Speech 인식 미완료 (HTTP 200, 상태 {status}{code_note}).",
             )
         return payload
     except (httpx.HTTPError, ValueError):
