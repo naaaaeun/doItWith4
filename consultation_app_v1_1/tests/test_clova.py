@@ -137,6 +137,32 @@ class ClovaFlowTests(unittest.TestCase):
         sent = fallback.call_args.args[0]
         self.assertEqual(json.loads(sent["messages"][1]["content"]), [text])
 
+    def test_partial_refinement_keeps_unassigned_clova_labels(self):
+        segments = [
+            {"id": i, "text": f"발언 {i}", "speaker": "화자 1"} for i in range(7)
+        ]
+        segments[6]["speaker"] = "화자 불명"
+        proposal = {
+            "turns": [
+                {"row": 0, "speaker": "A", "switches": []},
+                {"row": 1, "speaker": "B", "switches": []},
+                {"row": 2, "speaker": "A", "switches": []},
+                {
+                    "row": 3,
+                    "speaker": "B",
+                    "switches": [{"speaker": "A", "anchor": "원문에 없는 구절"}],
+                },
+            ]
+        }
+        refined = apply_turns(segments, proposal)
+        self.assertEqual(
+            [row["speaker"] for row in refined[:3]], ["화자 A", "화자 B", "화자 A"]
+        )
+        self.assertEqual(refined[3:], segments[3:])
+        self.assertEqual(
+            [row["text"] for row in refined], [row["text"] for row in segments]
+        )
+
     def test_contextual_split_rejects_dropped_or_changed_words(self):
         segments = [{"text": "접수했나요? 아직입니다."}]
         proposal = {

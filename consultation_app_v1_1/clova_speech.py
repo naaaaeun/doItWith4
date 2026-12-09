@@ -180,7 +180,7 @@ row는 0부터 시작하는 입력 배열 번호다. A/B/C는 일관된 익명 �
 speaker는 해당 줄의 시작 화자다. 줄 중간에 화자가 바뀌면 switches에 순서대로 넣고, 없으면 빈 배열이다.
 anchor는 바뀐 발언의 첫 어절부터 같은 줄에서 그대로 복사한 유일한 짧은 구절이다.
 줄 중간 전환만 anchor를 붙인다. 원문 전체를 복사하거나 고치지 마라.
-확신할 수 없는 줄은 건너뛰어도 된다.
+입력의 모든 row를 검토하여 화자를 판단할 수 있는 줄은 빠짐없이 반환한다. 앞뒤 문맥에서도 판단하기 어려운 줄만 생략한다.
 """.strip()
 
 
@@ -249,7 +249,7 @@ def apply_turns(segments, result):
         for pos, part in enumerate(
             item
             for index, original in enumerate(segments)
-            for item in by_row.get(index, [{**original, "speaker": "화자 불명"}])
+            for item in by_row.get(index, [original])
         )
     ]
     return refined
