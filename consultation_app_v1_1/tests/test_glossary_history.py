@@ -190,7 +190,7 @@ class CompactHistoryTests(unittest.TestCase):
             ["#납부상담", "#지역임의납부"],
         )
         self.assertEqual(
-            line, "본인내방 / 자동이체 신청 / 신청 안내\n#납부상담 #지역임의납부"
+            line, "본인내방 / 자동이체 신청 / 신청 안내\n\n#납부상담 #지역임의납부"
         )
 
     def test_actual_negative_and_specific_followup_kept(self):

@@ -110,7 +110,12 @@ def retain_explicit_details(record, evidence, sources):
             details.append((f"{date} 첫 지급 예정 안내", (date,), line))
         for pattern, notice, markers in (
             (
-                r"분할\s*연금(?:제도)?(?:을|를|에\s*대해(?:서)?(?:도)?|도)?\s*(?:안내드리|설명드리)",
+                r"(?:소득|근로|사업)[^.!?]{0,100}?(?:연금액|노령연금)[^.!?]{0,25}?(?:감액될\s*수|줄어들\s*수)",
+                "소득 활동에 따른 노령연금액 감액제도 안내",
+                ("소득", "감액"),
+            ),
+            (
+                r"분할\s*연금\s*(?:제도)?(?:(?:을|를|에\s*대해(?:서)?(?:도)?|도)?\s*(?:안내드리|설명드리)|인데요)",
                 "분할연금 제도 안내",
                 ("분할연금",),
             ),
@@ -119,20 +124,38 @@ def retain_explicit_details(record, evidence, sources):
                 "중복급여 조정 안내",
                 ("중복급여", "조정"),
             ),
+            (
+                r"매년\s*1월[^.!?]{0,30}?물가[^.!?]{0,20}?반영",
+                "매년 1월 물가변동 반영 안내",
+                ("물가", "반영"),
+            ),
+            (
+                r"25\s*일(?:이|에)?\s*(?:주말|토요일|공휴일|휴일)[^.!?]{0,55}?(?:전\s*영업일|직전\s*영업일|전\s*평일)",
+                "25일이 휴일이면 전 영업일 지급 안내",
+                ("휴일", "영업일"),
+            ),
         ):
             if re.search(pattern, speech):
                 details.append((notice, markers, line))
 
+    def comparison(value):
+        value = re.sub(r"[,\s]+", "", value)
+        return re.sub(
+            r"([0-9]{1,8})만([0-9]{0,4})원",
+            lambda match: f"{int(match[1]) * 10000 + int(match[2] or '0')}원",
+            value,
+        )
+
     action = record["action"]
     for text, markers, source in details:
-        compact = re.sub(r"[,\s]+", "", " ".join(record.values()))
+        compact = comparison(" ".join(record.values()))
         compact = re.sub(r"기준(?:으로|으로서)(?=추납신청)", "기준", compact)
         compact = re.sub(
-            r"(일시납|분할납부)(?:을|를|으로|로)?(?:최종)?(?:선택|결정)",
+            r"(일시납|분할납부)(?:을|를|으로|로)?(?:신청하기로|납부하기로)?(?:최종)?(?:선택|결정)",
             r"\1선택",
             compact,
         )
-        if all(re.sub(r"[,\s]+", "", marker) in compact for marker in markers):
+        if all(comparison(marker) in compact for marker in markers):
             continue
         if not action or action == "확인 필요":
             action = text
@@ -187,4 +210,4 @@ def history_line(record, is_complaint=False, hashtags=()):
             parts.append("불만 사유: " + reason)
     line = " / ".join(parts)
     tags = " ".join(dict.fromkeys(hashtags))
-    return line + ("\n" + tags if tags else "")
+    return line + ("\n\n" + tags if tags else "")

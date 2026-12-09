@@ -1,9 +1,8 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.5.3 · clova-turn-anchors-6';
-const API_BUILD = 'clova-turn-anchors-6';
+const BUILD = '1.5.3 · clova-demo-ui-7';
+const API_BUILD = 'clova-demo-ui-7';
 let devUploadEnabled = false;
 let uploadedExtension = '';
-let asrName = "CLOVA Speech", asrCalls = 1;
 let termRules = [{
   from: '농화민',
   to: '농어민'
@@ -67,9 +66,6 @@ async function refreshStatus() {
     devUploadEnabled = authenticated && s.dev_upload_enabled === true;
     $('devUpload').hidden = !devUploadEnabled;
     if (!devUploadEnabled) $('devUpload').open = false;
-    asrName = s.asr_provider === "openai" ? "OpenAI" : "CLOVA Speech";
-    asrCalls = s.asr_max_calls || s.asr_calls || 1;
-    $('engineInfo').textContent = `음성인식 ${asrName} · 분석 API 최대 ${asrCalls}회 · 초안 GPT 1회`;
     termRules = s.term_rules || termRules;
     serverCompatible = s.version === '1.5.3' && s.build === API_BUILD && s.assets_ready === true;
     const alert = $('versionAlert');
@@ -122,7 +118,6 @@ $('logout').onclick = async () => {
 
 function clearResult() {
   record = null;
-  $('recordNote').textContent = '생성 후 내용을 확인하고 수정하세요.';
   $('evidence').replaceChildren();
   $('output').value = '';
   $('copy').disabled = true;
@@ -131,7 +126,6 @@ function clearResult() {
 function invalidate() {
   epoch++;
   clearResult();
-  $('review').checked = false;
   updateButtons();
 }
 
@@ -143,15 +137,14 @@ function updateButtons() {
   const recording = recorder?.state === 'recording',
     locked = busy || preparing,
     blocked = (authRequired && !authenticated) || !apiConfigured || !serverCompatible;
-  $('start').disabled = blocked || locked || recording || !$('consent').checked;
-  $('consent').disabled = locked || recording;
+  $('start').disabled = blocked || locked || recording;
   $('stop').disabled = !recording;
-  $('transcribe').disabled = blocked || locked || recording || !blob || !$('consent').checked;
+  $('transcribe').disabled = blocked || locked || recording || !blob;
   $('devAudio').disabled = blocked || locked || recording || !devUploadEnabled;
-  $('summarize').disabled = blocked || locked || recording || !$('review').checked || !$('transcript').value.trim();
+  $('summarize').disabled = blocked || locked || recording || !$('transcript').value.trim();
   $('clearAudio').disabled = !(blob || recording || locked || segments.length || record);
   $('complaint').disabled = locked;
-  for (const id of ['micDevice', 'refreshMics', 'flaggedOnly', 'keepAudio', 'terms', 'selectedOnly', 'review', 'mask', 'selectAll', 'selectNone', 'pasteTranscript', 'loadTranscript']) $(id).disabled = locked || recording;
+  for (const id of ['micDevice', 'refreshMics', 'flaggedOnly', 'terms', 'selectedOnly', 'mask', 'selectAll', 'selectNone', 'pasteTranscript', 'loadTranscript']) $(id).disabled = locked || recording;
   $('speakers').querySelectorAll('input').forEach(x => x.disabled = locked || recording);
   $('segmentList').querySelectorAll('input').forEach(x => x.disabled = locked || recording);
   $('segmentList').querySelectorAll('textarea').forEach(x => x.disabled = locked || recording);
@@ -222,7 +215,6 @@ function clearSession(all = false) {
   renderSegments();
   if (all) {
     $('terms').value = '';
-    $('consent').checked = false;
     updateButtons();
   }
   say('녹음·전사·초안을 지웠습니다.' + (pending ? ' 이미 전송한 API 요청은 완료·과금될 수 있습니다.' : ''));
@@ -236,7 +228,8 @@ function syncTranscript() {
   $('transcript').value = selectedText();
   const chosen = segments.filter(x => x.included && x.text.trim());
   $('selectionCount').textContent = `선택한 화자 ${new Set(chosen.map(x=>x.speaker)).size}명 · ${chosen.length}개 발언 포함`;
-  $('reviewItems').textContent = chosen.length ? `확인 표시 ${chosen.filter(s=>(s.review_reasons||[]).length).length}구간 · 필요한 경우 아래 검토를 펼치세요.` : '상담에 포함할 발언을 선택하세요.';
+  const reviewCount = chosen.filter(s => (s.review_reasons || []).length).length;
+  $('reviewItems').textContent = chosen.length ? (reviewCount ? `전사 확인이 필요한 발언 ${reviewCount}개` : '') : '상담에 포함할 발언을 선택하세요.';
   updateButtons();
 }
 
@@ -455,13 +448,10 @@ $('selectNone').onclick = () => {
   invalidate();
   renderSegments();
 };
-$('review').onchange = updateButtons;
-$('consent').onchange = updateButtons;
 $('terms').oninput = invalidate;
 $('clearAudio').onclick = () => clearSession(false);
 $('reset').onclick = () => clearSession(true);
 $('start').onclick = async () => {
-  if (!$('consent').checked) return say('외부 전송에 동의한 뒤 녹음을 시작하세요.', true);
   if (busy || preparing || recorder) return;
   let version = epoch;
   try {
@@ -570,7 +560,6 @@ async function analyzeRecording() {
   if (!serverCompatible) return say('화면과 서버 버전을 먼저 확인하세요.', true);
   if (authRequired && !authenticated) return say('체험 코드로 로그인하세요.', true);
   if (!blob) return say('먼저 마이크로 녹음하세요.', true);
-  if (!$('consent').checked) return say('외부 API 전송에 동의해 주세요.', true);
   if (blob.size > 20 * 1024 * 1024) return say('20MB 이내로 녹음하세요.', true);
   clearDiagnostics();
   segments = [];
@@ -581,7 +570,7 @@ async function analyzeRecording() {
   busy = true;
   updateButtons();
   const ext = uploadedExtension || (blob.type.includes('mp4') ? '.mp4' : blob.type.includes('ogg') ? '.ogg' : '.webm');
-  say(`${asrName} 음성인식·화자 분석 중입니다. API를 최대 ${asrCalls}회 호출합니다.`, false, 0);
+  say('음성을 전사하고 있습니다.', false, 0);
   try {
     const data = await readResponse(await fetch(uploadedExtension ? '/api/dev/transcribe' : '/api/transcribe', {
       method: 'POST',
@@ -603,12 +592,11 @@ async function analyzeRecording() {
     } else {
       segments = editableSegments(data);
     }
-    if (!$('keepAudio').checked) releaseAudio();
     renderSegments();
     if (data.audio_quality) {
       const q = data.audio_quality;
       const warnings = [...(q.warnings || [])];
-      $('qualityReport').textContent = `${asrName} · 녹음 ${Math.round(q.duration_seconds)}초 · 용어 표기 보정 ${data.term_change_count||0}건 · 확인 표시 ${data.review_count||0}구간\n` + warnings.join(' / ');
+      $('qualityReport').textContent = `녹음 ${Math.round(q.duration_seconds)}초 · 용어 표기 보정 ${data.term_change_count||0}건\n` + warnings.join(' / ');
     }
     say(data.warning);
     document.querySelectorAll('.steps span')[1].classList.add('active');
@@ -664,7 +652,7 @@ $('mask').onclick = () => {
 $('summarize').onclick = async () => {
   const transcript = selectedText();
   if (!serverCompatible) return say('화면과 서버 버전을 먼저 확인하세요.', true);
-  if (!transcript.trim() || !$('review').checked) return say('대상 발언과 개인정보를 확인하세요.', true);
+  if (!transcript.trim()) return say('상담이력에 포함할 발언을 선택하세요.', true);
   const version = epoch;
   controller = new AbortController();
   busy = true;
@@ -696,7 +684,6 @@ $('summarize').onclick = async () => {
       p.textContent = quote;
       $('evidence').append(p);
     }
-    $('recordNote').textContent = data.visit_basis === 'default' ? '대리·동반 방문 언급이 없어 본인내방을 기본 표기했습니다.' : data.visit_basis === 'manual' ? '직원 지정 방문구분을 적용했습니다.' : '대화에 언급된 방문구분을 적용했습니다.';
     $('copy').disabled = false;
     say('상담이력을 확인한 뒤 복사하세요. ' + (data.warnings || []).join(' / '));
   } catch (e) {

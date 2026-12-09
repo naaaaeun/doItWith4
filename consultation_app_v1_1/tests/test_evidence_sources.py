@@ -96,13 +96,19 @@ class EvidenceSourceTests(unittest.TestCase):
             "화자 1: 2027년 1월 25일에 첫 지급 예정입니다.\n"
             "화자 1: 분할연금제도를 설명드리겠습니다.\n"
             "화자 1: 급여의 중복조정에 대해서도 안내드리겠습니다.\n"
+            "화자 1: 소득이 일정 기준을 초과하면 연금액이 감액될 수 있습니다.\n"
+            "화자 1: 매년 1월 물가변동률을 반영합니다.\n"
+            "화자 1: 25일이 주말이나 공휴일인 경우 그 전 영업일에 지급됩니다.\n"
             "화자 1: 매달 25일에 연금이 지급됩니다."
         )
         retain_explicit_details(record, evidence, sources)
         self.assertIn("2027년 1월 25일 첫 지급 예정", record["action"])
         self.assertIn("분할연금 제도 안내", record["action"])
         self.assertIn("중복급여 조정 안내", record["action"])
-        self.assertEqual(evidence["action"], list(sources.values())[:3])
+        self.assertIn("소득 활동에 따른 노령연금액 감액제도 안내", record["action"])
+        self.assertIn("매년 1월 물가변동 반영 안내", record["action"])
+        self.assertIn("25일이 휴일이면 전 영업일 지급 안내", record["action"])
+        self.assertEqual(evidence["action"], list(sources.values())[:-1])
 
     def test_whitespace_only_differences_preserve_supported_field(self):
         data = response()
@@ -183,5 +189,5 @@ class EvidenceSourceTests(unittest.TestCase):
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
         self.assertEqual(data["version"], "1.5.3")
-        self.assertEqual(data["build"], "clova-turn-anchors-6")
+        self.assertEqual(data["build"], "clova-demo-ui-7")
         self.assertTrue(data["assets_ready"])

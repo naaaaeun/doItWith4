@@ -50,7 +50,7 @@ ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.5.3"
-BUILD = "clova-turn-anchors-6"
+BUILD = "clova-demo-ui-7"
 
 
 @asynccontextmanager
@@ -165,7 +165,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.5.3-clova-r6" in html
+            and "?v=1.5.3-clova-r7" in html
             and 'id="segmentList"' in html
         )
     except OSError:
