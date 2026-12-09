@@ -6,6 +6,7 @@ class Element {
   constructor(tag = 'div') {
     this.tagName = tag;
     this.children = [];
+    this.dataset = {};
     this.value = '';
     this.checked = false;
     this.disabled = false;
@@ -182,13 +183,13 @@ const sandbox = {
     if (url === '/api/status') return {
       ok: true,
       json: async () => ({
-        version: '1.5.2',
-        build: 'clova-workflow-2',
+        version: '1.5.3',
+        build: 'clova-auto-turns-3',
         assets_ready: true,
         auth_required: true,
         authenticated,
         configured: true,
-        access_role: 'developer'
+        access_role: 'developer', dev_upload_enabled: authenticated
       })
     };
     if (url === '/api/login') {
@@ -200,7 +201,7 @@ const sandbox = {
         })
       }
     };
-    if (url === '/api/transcribe') {
+    if (url === '/api/transcribe' || url === '/api/dev/transcribe') {
       audioOptions = options;
       if (pending) return pending.promise;
       return {
@@ -266,7 +267,8 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal($('complaint').disabled, false);
   $('stop').click();
   assert.equal($('audioPreview').hidden, false);
-  await new Promise(setImmediate);
+  assert.equal(audioOptions, null);
+  await $('transcribe').click();
   assert.equal('X-Consultation-Category' in audioOptions.headers, false);
   assert.equal($('speakers').querySelectorAll('input').length, 7);
   assert.equal(rows().length, turns.length);
@@ -301,16 +303,9 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal('category_id' in summaryPayload, false);
   assert.equal(summaryPayload.is_complaint, true);
   assert.equal($('historyPanel').hidden, false);
-  assert.equal($('hashtagList').children.length, 1);
-  assert.equal($('copyTags').disabled, false);
   assert.match($('output').value, /\n#납부상담 #지역임의납부/);
-  $('output').value = $('output').value.replace('자동이체 문의', '수정한 자동이체 문의');
-  const tagCheck = $('hashtagList').querySelectorAll('input')[0];
-  tagCheck.checked = false;
-  tagCheck.onchange();
-  assert.equal($('copyTags').disabled, true);
-  assert.match($('output').value, /수정한 자동이체 문의/);
-  assert.doesNotMatch($('output').value, /#납부상담/);
+  assert.equal(ids.has('hashtagPanel'), false);
+  assert.equal(ids.has('visitMode'), false);
   rows()[1].children[1].click();
   assert.equal($('audioPreview').currentTime, 1);
   $('selectNone').click();
@@ -358,13 +353,18 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   $('review').checked = true;
   await $('summarize').click();
   assert.doesNotMatch(summaryPayload.transcript, /옆자리/);
-  $('visitMode').value = 'proxy';
   $('reset').click();
   assert.equal($('pasteTranscript').value, '');
-  assert.equal($('visitMode').value, 'auto');
   assert.equal($('complaint').checked, false);
-  assert.equal($('hashtagList').children.length, 0);
-  assert.equal($('copyTags').disabled, true);
+  assert.equal($('devUpload').hidden, false);
+  $('consent').checked = true;
+  const file = new Blob(['fixture'], {type:'audio/wav'});
+  file.name = 'sample.wav';
+  $('devAudio').files = [file];
+  $('devAudio').onchange();
+  assert.equal($('transcribe').disabled, false);
+  await $('transcribe').click();
+  assert.equal(audioOptions.headers['X-Audio-Extension'], '.wav');
   console.log('PASS: login toast, removed controls, 7 speakers, individual exclusion, summary payload, segment replay, pending deletion, 15-minute cap, removed category control, complaint flag, source-backed hashtag selection');
 })().catch(e => {
   console.error(e);

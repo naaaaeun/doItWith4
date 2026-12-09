@@ -44,13 +44,13 @@ from taxonomy import classification_schema, taxonomy_payload, validate_classific
 from security import JsonBodyLimitMiddleware
 import clova_speech
 from prompts import HISTORY_INSTRUCTION, HASHTAG_INSTRUCTION
-from record_policy import visit_label, history_line
+from record_policy import history_line, retain_explicit_details, visit_label
 
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.5.2"
-BUILD = "clova-workflow-2"
+VERSION = "1.5.3"
+BUILD = "clova-auto-turns-3"
 
 
 @asynccontextmanager
@@ -94,7 +94,7 @@ async def secure_response(request: Request, call_next):
             JSONResponse({"detail": "같은 주소에서 접속해 주세요."}, status_code=403)
         )
     user = request_user(request)
-    if request.url.path in {"/api/transcribe", "/api/summary"}:
+    if request.url.path in {"/api/transcribe", "/api/summary", "/api/dev/transcribe"}:
         if not user:
             return harden(
                 JSONResponse(
@@ -114,7 +114,11 @@ async def secure_response(request: Request, call_next):
                     status_code=409,
                 )
             )
-    protected = request.url.path in {"/api/transcribe", "/api/summary"}
+    protected = request.url.path in {
+        "/api/transcribe",
+        "/api/summary",
+        "/api/dev/transcribe",
+    }
     if protected and admission.locked():
         return harden(
             JSONResponse(
@@ -161,7 +165,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.5.2-clova-r2" in html
+            and "?v=1.5.3-clova-r3" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -238,8 +242,10 @@ def status(request: Request):
             if clova_speech.provider() == "clova"
             else clova_speech.provider() == "openai"
         ),
+        "dev_upload_enabled": dev_upload_enabled(request),
         "asr_provider": clova_speech.provider(),
         "asr_calls": 1 if clova_speech.provider() == "clova" else 2,
+        "asr_max_calls": 2,
         "audio_model": "CLOVA Speech"
         if clova_speech.provider() == "clova"
         else os.getenv("DIARIZE_MODEL", "gpt-4o-transcribe-diarize"),
@@ -570,6 +576,19 @@ def normalize_audio(data: bytes) -> bytes:
         )
 
 
+def dev_upload_enabled(request):
+    return os.getenv("DEV_AUDIO_UPLOAD") == "1" and (
+        request_user(request) or ""
+    ).startswith("dev:")
+
+
+@app.post("/api/dev/transcribe")
+async def dev_transcribe(request: Request):
+    if not dev_upload_enabled(request):
+        raise HTTPException(403, "개발자용 음원 테스트 권한이 필요합니다.")
+    return await transcribe(request)
+
+
 @app.post("/api/transcribe")
 async def transcribe(request: Request):
     consent = request.headers.get("x-consent") == "true"
@@ -635,18 +654,61 @@ async def transcribe(request: Request):
                 )
             if row["speaker"] == "화자 불명":
                 row["review_reasons"].append("화자 미확인 — 직접 확인")
+        calls = 1
+        speaker_count = len({row["speaker"] for row in segments} - {"화자 불명"})
+        if speaker_count < 2 and sum(len(row["text"]) for row in segments) <= 6500:
+            try:
+                async with asyncio.timeout(25):
+                    result = await api_call(
+                        {
+                            "model": os.getenv("SUMMARY_MODEL", "gpt-4o-mini"),
+                            "store": False,
+                            "response_format": {"type": "json_object"},
+                            "messages": [
+                                {
+                                    "role": "system",
+                                    "content": clova_speech.TURN_REFINEMENT,
+                                },
+                                {
+                                    "role": "user",
+                                    "content": json.dumps(
+                                        [
+                                            mask_pii(row["text"], terms)
+                                            for row in segments
+                                        ],
+                                        ensure_ascii=False,
+                                    ),
+                                },
+                            ],
+                        }
+                    )
+                calls += 1
+                choice = result["choices"][0]
+                if choice.get("finish_reason") == "stop":
+                    segments = clova_speech.apply_turns(
+                        segments, json.loads(choice["message"]["content"])
+                    )
+            except (
+                HTTPException,
+                TimeoutError,
+                ValueError,
+                TypeError,
+                KeyError,
+                IndexError,
+            ):
+                pass
         return {
             "transcript": "\n".join(
                 f"{row['speaker']}: {row['text']}" for row in segments
             ),
             "segments": segments,
             "audio_quality": quality,
-            "api_calls_reserved": 1,
+            "api_calls_reserved": calls,
             "asr_provider": "clova",
             "review_count": sum(bool(row["review_reasons"]) for row in segments),
             "term_change_count": sum(len(row["term_changes"]) for row in segments),
             "asr_refined_count": 0,
-            "warning": "CLOVA Speech 분석 완료. 옆자리 화자·발언을 체크 해제하고 확인 표시를 검토하세요.",
+            "warning": "음성 분석이 완료되었습니다.",
         }
 
     if (
@@ -980,12 +1042,17 @@ async def summary(body: SummaryRequest, request: Request):
         raise HTTPException(
             502, "완전한 상담이력 초안을 받지 못했습니다. 입력과 모델을 확인해 주세요."
         )
-    action = omit_routine(record["action"])
+    action = "\n".join(
+        item for line in record["action"].splitlines() if (item := omit_routine(line))
+    )
     record["action"] = action or "주요 안내 내용 확인 필요"
+    retain_explicit_details(record, evidence, sources)
     uncertainty = omit_routine(record["uncertainties"], uncertainties=True)
     record["uncertainties"] = uncertainty or "추가 확인사항 언급 없음"
     record = {
-        k: mask_pii(v, body.terms).replace("\n", " ").replace("/", "·")
+        k: mask_pii(v if k == "action" else v.replace("\n", " "), body.terms).replace(
+            "/", "·"
+        )
         for k, v in record.items()
     }
     record["visit_status"], evidence["visit_status"], basis = visit_label(
