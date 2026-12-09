@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.5.3 · clova-auto-turns-3';
-const API_BUILD = 'clova-auto-turns-3';
+const BUILD = '1.5.3 · clova-decisions-5';
+const API_BUILD = 'clova-decisions-5';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let asrName = "CLOVA Speech", asrCalls = 1;
@@ -66,6 +66,7 @@ async function refreshStatus() {
     apiConfigured = s.configured;
     devUploadEnabled = authenticated && s.dev_upload_enabled === true;
     $('devUpload').hidden = !devUploadEnabled;
+    if (!devUploadEnabled) $('devUpload').open = false;
     asrName = s.asr_provider === "openai" ? "OpenAI" : "CLOVA Speech";
     asrCalls = s.asr_max_calls || s.asr_calls || 1;
     $('engineInfo').textContent = `음성인식 ${asrName} · 분석 API 최대 ${asrCalls}회 · 초안 GPT 1회`;
@@ -471,8 +472,8 @@ $('start').onclick = async () => {
       channelCount: {
         ideal: 1
       },
-      echoCancellation: true,
-      noiseSuppression: true,
+      echoCancellation: false,
+      noiseSuppression: false,
       autoGainControl: false
     };
     if ($('micDevice').value) audio.deviceId = {

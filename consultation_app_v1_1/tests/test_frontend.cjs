@@ -184,7 +184,7 @@ const sandbox = {
       ok: true,
       json: async () => ({
         version: '1.5.3',
-        build: 'clova-auto-turns-3',
+        build: 'clova-decisions-5',
         assets_ready: true,
         auth_required: true,
         authenticated,
@@ -263,6 +263,8 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   $('micDevice').value = 'near-mic';
   await $('start').click();
   assert.equal(lastConstraints.audio.deviceId.exact, 'near-mic');
+  assert.equal(lastConstraints.audio.echoCancellation, false);
+  assert.equal(lastConstraints.audio.noiseSuppression, false);
   assert.equal(lastMediaOptions.audioBitsPerSecond, 64000);
   assert.equal($('complaint').disabled, false);
   $('stop').click();

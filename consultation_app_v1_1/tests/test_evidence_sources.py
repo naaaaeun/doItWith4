@@ -23,6 +23,20 @@ def response():
 
 
 class EvidenceSourceTests(unittest.TestCase):
+    def test_retains_final_fee_request_without_promoting_possible_duration(self):
+        from record_policy import retain_explicit_details
+
+        record = {"request": "추납 문의", "action": "최대 119개월 가능 안내"}
+        evidence = {"action": []}
+        sources = source_rows(
+            "화자 1: 최대 119개월 가능합니다.\n"
+            "화자 2: 그럼 96,230원 기준으로 추납 접수해 주세요."
+        )
+        retain_explicit_details(record, evidence, sources)
+        self.assertIn("96,230원 기준 추납 신청 요청", record["action"])
+        self.assertNotIn("119개월 기준 추납 신청", record["action"])
+        self.assertEqual(evidence["action"], [sources["S2"]])
+
     def test_summary_recovers_stated_payment_details_omitted_by_model(self):
         transcript = (
             TEXT + "\n화자 A: 그럼 그냥 일시납으로 해 주세요."
@@ -156,5 +170,5 @@ class EvidenceSourceTests(unittest.TestCase):
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
         self.assertEqual(data["version"], "1.5.3")
-        self.assertEqual(data["build"], "clova-auto-turns-3")
+        self.assertEqual(data["build"], "clova-decisions-5")
         self.assertTrue(data["assets_ready"])

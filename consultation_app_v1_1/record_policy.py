@@ -67,6 +67,27 @@ def retain_explicit_details(record, evidence, sources):
         choice, line = next(iter(choices.items()))
         details.append((choice + " 선택", (choice + "선택",), line))
 
+    applications = {}
+    for speech, line in statements:
+        match = re.search(
+            r"(\d{1,3}\s*개월|(?:\d+\s*만\s*)?[\d,]+\s*원)"
+            r"(?:\s*기준)?(?:으로|로)\s*(?:추납\s*)?(?:신청|접수)"
+            r"\s*(?:해\s*주세요|부탁드려요|할게요)",
+            speech,
+        )
+        if match and ("추납" in speech or "추납" in record["request"]):
+            value = match[1]
+            applications[re.sub(r"[,\s]", "", value)] = (value, line)
+    for values in (
+        [item for key, item in applications.items() if key.endswith("개월")],
+        [item for key, item in applications.items() if key.endswith("원")],
+    ):
+        if len(values) == 1:
+            value, line = values[0]
+            details.append(
+                (f"{value} 기준 추납 신청 요청", (f"{value} 기준 추납 신청",), line)
+            )
+
     for speech, line in statements:
         if re.search(r"가상\s*계좌(?:를)?\s*(?:보내\s*드릴|발송할)", speech):
             details.append(("가상계좌 발송 예정 안내", ("가상계좌",), line))
