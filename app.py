@@ -50,7 +50,7 @@ ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.5.3"
-BUILD = "clova-auto-turns-3"
+BUILD = "clova-demo-ui-7"
 
 
 @asynccontextmanager
@@ -165,7 +165,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.5.3-clova-r3" in html
+            and "?v=1.5.3-clova-r7" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -635,6 +635,7 @@ async def transcribe(request: Request):
         raise HTTPException(400, "서버 API 키를 설정하세요.")
     if engine == "clova":
         reserve_api_call(1)
+        calls = 1
         result = await clova_speech.recognize(data)
         try:
             converted, scores = clova_speech.convert_segments(result)
@@ -654,7 +655,6 @@ async def transcribe(request: Request):
                 )
             if row["speaker"] == "화자 불명":
                 row["review_reasons"].append("화자 미확인 — 직접 확인")
-        calls = 1
         speaker_count = len({row["speaker"] for row in segments} - {"화자 불명"})
         if speaker_count < 2 and sum(len(row["text"]) for row in segments) <= 6500:
             try:

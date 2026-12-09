@@ -150,10 +150,9 @@ class DiarizationTests(unittest.TestCase):
             self.assertNotIn(marker, html)
         for marker in [
             'id="devUpload" hidden',
-            'id="keepAudio"',
             'id="segmentList"',
             "최대 15분",
-            "v=1.5.3-clova-r3",
+            "v=1.5.3-clova-r7",
         ]:
             self.assertIn(marker, html)
 

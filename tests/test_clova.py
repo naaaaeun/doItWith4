@@ -99,10 +99,13 @@ class ClovaFlowTests(unittest.TestCase):
         raw = {"segments": [{**RESULT["segments"][0], "text": text}]}
         proposal = {
             "turns": [
-                [
-                    {"speaker": "A", "text": "무슨 일로 오셨어요?"},
-                    {"speaker": "B", "text": "노령연금 신청하러 왔어요."},
-                ]
+                {
+                    "row": 0,
+                    "speaker": "A",
+                    "switches": [
+                        {"speaker": "B", "anchor": "노령연금 신청하러"},
+                    ],
+                }
             ]
         }
         reply = {
@@ -138,10 +141,13 @@ class ClovaFlowTests(unittest.TestCase):
         segments = [{"text": "접수했나요? 아직입니다."}]
         proposal = {
             "turns": [
-                [
-                    {"speaker": "A", "text": "접수했나요?"},
-                    {"speaker": "B", "text": "완료했습니다."},
-                ]
+                {
+                    "row": 0,
+                    "speaker": "A",
+                    "switches": [
+                        {"speaker": "B", "anchor": "완료했습니다."},
+                    ],
+                }
             ]
         }
         self.assertIs(apply_turns(segments, proposal), segments)
