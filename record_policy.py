@@ -1,0 +1,163 @@
+"""History formatting and explicit visit-label defaults."""
+
+import re
+
+MANUAL_VISIT = {
+    "self": "본인내방",
+    "proxy": "대리내방",
+    "companion": "동반내방",
+    "phone": "전화상담",
+}
+VISIT_RULES = [
+    (
+        "전화상담",
+        r"전화\s*상담(?:입니다|으로\s*(?:진행|문의))|전화로\s*(?:문의드|상담드)",
+    ),
+    (
+        "대리내방",
+        r"대신\s*(?:왔|방문했|오셨)|대리로\s*(?:왔|방문|오셨)|본인(?:은|이)\s*(?:못|안)\s*(?:왔|오셨)",
+    ),
+    (
+        "동반내방",
+        r"(?:배우자|남편|아내|부인|부모님|어머니|아버지|자녀|딸|아들)(?:와|과|이랑|랑)?\s*(?:같이|함께)\s*(?:왔|방문|오셨)|부부가?\s*(?:같이|함께)\s*(?:왔|방문|오셨)",
+    ),
+]
+
+
+def visit_label(value, evidence, transcript, mode="auto"):
+    if mode in MANUAL_VISIT:
+        return MANUAL_VISIT[mode], [], "manual"
+    for line in transcript.splitlines():
+        if re.search(
+            r"본인\s*(?:및|과)\s*배우자(?:가|께서)?\s*(?:내방|동반\s*방문)",
+            line,
+        ):
+            return "본인 및 배우자 내방", [line], "speech"
+    for label, pattern in VISIT_RULES:
+        line = next(
+            (
+                line.strip()
+                for line in transcript.splitlines()
+                if re.search(pattern, line)
+            ),
+            None,
+        )
+        if line:
+            return label, [line], "speech"
+    if value in {"대리내방", "동반내방", "전화상담"} and evidence:
+        return value, evidence, "speech"
+    # Workflow default, not a claim that identity was verified.
+    return "본인내방", [], "default"
+
+
+def retain_explicit_details(record, evidence, sources):
+    """Keep directly stated decisions and notices missed by the draft."""
+    statements = [
+        (re.sub(r"^[^:：]{1,40}[:：]\s*", "", line), line) for line in sources.values()
+    ]
+    choices = {}
+    for speech, line in statements:
+        for match in re.finditer(
+            r"(일시납|분할\s*납부)(?:으로|로)\s*(?:해\s*주세요|부탁드려요|할게요)",
+            speech,
+        ):
+            choices[re.sub(r"\s+", "", match[1])] = line
+    details = []
+    if len(choices) == 1:
+        choice, line = next(iter(choices.items()))
+        details.append((choice + " 선택", (choice + "선택",), line))
+
+    for speech, line in statements:
+        if re.search(r"가상\s*계좌(?:를)?\s*(?:보내\s*드릴|발송할)", speech):
+            details.append(("가상계좌 발송 예정 안내", ("가상계좌",), line))
+        estimate = re.search(
+            r"예상\s*연금액(?:은|이)?\s*([\d,]+\s*만\s*원)에서\s*"
+            r"([\d,]+\s*만\s*원)(?:으로|까지)\s*(?:오르|증가|인상)",
+            speech,
+        )
+        if estimate:
+            before, after = estimate.groups()
+            text = f"예상연금액 {before}에서 {after}로 증가 안내"
+            details.append((text, (before, after), line))
+        first_payment = re.search(
+            r"(\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일)(?:에|부터)?\s*"
+            r"(?:첫\s*지급|처음\s*지급)\s*(?:예정|됩니다|받으)",
+            speech,
+        )
+        if first_payment:
+            date = first_payment[1]
+            details.append((f"{date} 첫 지급 예정 안내", (date,), line))
+        for pattern, notice, markers in (
+            (
+                r"분할\s*연금(?:제도)?(?:을|를|에\s*대해(?:서)?(?:도)?|도)?\s*(?:안내드리|설명드리)",
+                "분할연금 제도 안내",
+                ("분할연금",),
+            ),
+            (
+                r"(?:급여의\s*중복\s*조정|중복\s*급여\s*조정)(?:을|를|에\s*대해(?:서)?(?:도)?|도)?\s*(?:안내드리|설명드리)",
+                "중복급여 조정 안내",
+                ("중복급여", "조정"),
+            ),
+        ):
+            if re.search(pattern, speech):
+                details.append((notice, markers, line))
+
+    action = record["action"]
+    for text, markers, source in details:
+        compact = re.sub(r"\s+", "", " ".join(record.values()))
+        if all(re.sub(r"\s+", "", marker) in compact for marker in markers):
+            continue
+        if not action or action == "확인 필요":
+            action = text
+        else:
+            action = f"{action.rstrip('.。 ')}\n{text}"
+        record["action"] = action
+        if source not in evidence["action"]:
+            evidence["action"].append(source)
+
+
+def history_line(record, is_complaint=False, hashtags=()):
+    fields = (
+        "visit_status",
+        "request",
+        "action",
+        "category",
+        "follow_up",
+        "uncertainties",
+    )
+    prefixes = r"^(?:상담일시|방문구분|본인\s*내방\s*여부|민원\s*요지|상담\s*진행\s*내용|문의\s*유형|후속\s*일정|확인\s*필요\s*사항)\s*[:：]\s*"
+    parts = []
+    seen = set()
+
+    def informative(value):
+        value = re.sub(prefixes, "", str(value or "").strip())
+        value = re.sub(r"[\r\n]+", " ", value).replace("/", "·").strip()
+        compact = re.sub(r"[\s.。]+", "", value)
+        if not compact or re.fullmatch(
+            r"(?:구체적인|일부)?(?:상담요지|주요안내내용|문의유형|후속일정|추가일정|추가확인사항|확인사항|불만사유|내용|정보|사항)?(?:확인필요|언급없음|미언급|없음|미확인|불명|확인불가|해당없음|미정|알수없음)",
+            compact,
+        ):
+            return ""
+        return value
+
+    for key in fields:
+        raw = record.get(key, "") or ""
+        for item in raw.splitlines() if key == "action" else [raw]:
+            value = informative(item)
+            if key == "visit_status" and not value:
+                value = "본인내방"
+            normalized = re.sub(r"\s+", "", value)
+            if value and normalized not in seen:
+                parts.append(value)
+                seen.add(normalized)
+    if is_complaint:
+        reason = informative(
+            re.sub(
+                r"^불만\s*사유\s*[:：]\s*", "", str(record.get("complaint_reason", ""))
+            )
+        )
+        if reason:
+            parts.append("불만 사유: " + reason)
+    line = " / ".join(parts)
+    tags = " ".join(dict.fromkeys(hashtags))
+    return line + ("\n" + tags if tags else "")

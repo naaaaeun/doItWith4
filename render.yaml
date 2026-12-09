@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: consultation-ieum
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT --workers 1 --limit-concurrency 8 --no-access-log
+    healthCheckPath: /healthz
+    envVars:
+      - key: ASR_PROVIDER
+        value: clova
+      - key: CLOVA_INVOKE_URL
+        sync: false
+      - key: CLOVA_SECRET_KEY
+        sync: false
+      - key: DIARIZE_MODEL
+        value: gpt-4o-transcribe-diarize
+      - key: TRANSCRIBE_MODEL
+        value: gpt-transcribe
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: PUBLIC_DEPLOYMENT
+        value: "1"
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TEST_ACCESS_CODES
+        sync: false
+      - key: DEVELOPER_ACCESS_CODES
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: DAILY_API_LIMIT
+        value: "50"
+      - key: USER_DAILY_API_LIMIT
+        value: "8"
+      - key: USER_MINUTE_API_LIMIT
+        value: "3"

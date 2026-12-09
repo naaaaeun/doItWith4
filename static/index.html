@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>상담이음</title><link rel="stylesheet" href="/static/style.css?v=1.5.3-clova-r3"></head>
+<body>
+<header><a class="brand" href="/">◈ 상담이음</a><span class="muted">상담 음성을 한 줄의 기록으로</span><small id="apiState">서버 연결 확인 중</small></header>
+<main>
+<div id="versionAlert" class="version-alert" role="alert" hidden></div>
+<section class="accesspanel"><span id="authState">접근 설정 확인 중</span><form id="loginForm"><label for="accessCode">체험 코드</label><input id="accessCode" type="password" autocomplete="off" maxlength="256" placeholder="접근 코드"><button id="login" type="submit">로그인</button><button id="logout" type="button" hidden>로그아웃</button></form></section>
+<nav class="steps" aria-label="진행 순서"><span class="active">1 녹음</span><span>2 대상 대화 선택</span><span>3 상담이력</span></nav>
+<div class="workspace">
+<aside class="card capture"><div class="panel-head"><h1>상담 녹음</h1><small>최대 15분 · 20MB</small></div>
+<div class="mic-select"><select id="micDevice" aria-label="사용할 마이크"><option value="">기본 마이크</option></select><button id="refreshMics" type="button" title="마이크 목록 새로고침">↻</button></div>
+<div class="recorder"><span id="pulse" class="mic">●</span><strong id="timer">00:00</strong><span id="recordState">녹음 준비</span></div>
+<meter id="inputLevel" min="0" max="100" value="0" aria-label="마이크 입력 음량"></meter><p id="levelText" class="note">녹음 중 입력 음량을 확인할 수 있습니다.</p>
+<div class="actions"><button id="start" class="primary">녹음 시작</button><button id="stop" disabled>상담 완료</button></div>
+<label class="check complaint"><input id="complaint" type="checkbox">불만 민원</label>
+<label class="check consent"><input id="consent" type="checkbox">녹음 전 확인: 모의 데이터 또는 적절한 동의를 받은 상담이며, 원본 음성의 외부 전사 서비스(CLOVA Speech 또는 OpenAI) 전송, 자동 마스킹한 전사의 화자 보완용 GPT 전송, 검토한 전사의 초안 생성용 GPT 전송에 동의합니다.</label>
+<p id="engineInfo" class="note">음성인식 연결 확인 중</p>
+<div class="actions secondary"><button id="transcribe" type="button" disabled>분석 시작</button><button id="clearAudio" class="danger" disabled>녹음 삭제</button></div><p id="fileInfo" class="note">녹음 없음</p><audio id="audioPreview" controls hidden></audio>
+<div id="devUpload" hidden><label class="field">개발자 음원 테스트<input id="devAudio" type="file" accept=".wav,.mp3,.m4a,.mp4,.webm,.ogg"></label><p class="note">최대 15분 · 20MB. 선택 후 분석 시작을 누르세요.</p></div><label class="check"><input id="keepAudio" type="checkbox" checked>검토용 녹음을 이 화면에 임시 유지</label>
+
+<details><summary>개인정보 설정</summary><label class="field">추가 마스킹 단어<textarea id="terms" rows="2" placeholder="이름·주소 등, 쉼표로 구분"></textarea></label><button id="mask" type="button">화면 마스킹 적용</button><p class="note">음성과 기록은 앱에서 파일로 저장하지 않습니다. 삭제·로그아웃·페이지 종료 시 메모리 참조를 해제합니다. 외부 API의 데이터 처리는 제공사 정책을 따릅니다.</p></details>
+</aside>
+<section class="card conversation"><div class="panel-head"><h2>대상 대화</h2></div>
+<div id="speakers" class="speakerbox">분석 후 제외할 화자를 체크 해제하세요.</div>
+<div class="review-toolbar"><span id="selectionCount">선택한 발언 없음</span><label><input id="selectedOnly" type="checkbox" checked>선택 대화만</label><label><input id="flaggedOnly" type="checkbox">확인 표시만</label><button id="selectAll" type="button">전체 선택</button><button id="selectNone" type="button">해제</button></div>
+<div id="utteranceReview"><div id="segmentList" class="utterance-table" aria-label="발언별 선택과 수정"></div></div>
+<div class="review-meta"><span id="reviewItems" class="note"></span><span id="qualityReport" class="note"></span></div>
+<div class="summary-actions"><label class="check"><input id="review" type="checkbox">선택한 대화와 개인정보를 확인했습니다.</label><button id="summarize" class="primary" disabled>상담이력 생성</button></div>
+<details class="tools"><summary>전사 도구 · 근거 확인</summary>
+<details><summary>기존 전사 불러오기</summary><textarea id="pasteTranscript" rows="4" placeholder="화자 A: …&#10;화자 B: …" aria-label="기존 전사 붙여넣기"></textarea><button id="loadTranscript" type="button">발언으로 불러오기</button></details>
+<details id="correctionDetails" hidden><summary id="correctionTitle">용어 표기 보정</summary><div id="correctionList"></div></details>
+<details id="rawBox" hidden><summary>응답 형식 확인</summary><textarea id="rawResponse" rows="4" aria-label="응답 원문"></textarea><button id="copyRaw" type="button">원문 복사</button></details>
+<details><summary>선택된 전사 전체</summary><textarea id="transcript" readonly rows="4" aria-label="선택된 대화"></textarea></details>
+<details id="evidenceBox"><summary>초안의 근거 발언</summary><div id="evidence"></div></details>
+</details>
+</section>
+<section class="card result"><div id="historyPanel"><div class="panel-head"><h2>상담이력</h2><small id="recordNote">생성 후 내용을 확인하고 수정하세요.</small></div><textarea id="output" rows="4" aria-label="상담이력과 해시태그" placeholder="본인내방 / 주요 상담 내용 / 안내·처리 내용 / 문의 유형 / 후속 일정"></textarea><div class="result-actions"><span class="note">상담이력과 해시태그를 함께 복사합니다.</span><button id="reset" class="danger" type="button">모두 지우기</button><button id="copy" class="primary" disabled>상담이력 복사</button></div></div></section>
+</div>
+<div id="status" role="status" aria-live="polite" hidden></div>
+</main><script src="/static/app.js?v=1.5.3-clova-r3"></script>
+</body></html>
