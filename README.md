@@ -46,7 +46,7 @@
     <td align="center"><a href="https://github.com/아이디1">@kijayu</a></td>
     <td align="center"><a href="https://github.com/아이디2">@아이디2</a></td>
     <td align="center"><a href="https://github.com/아이디3">@naaaaeun</a></td>
-    <td align="center"><a href="https://github.com/아이디4">@아이디4</a></td>
+    <td align="center"><a href="https://github.com/아이디4">@yongmiiiiiii</a></td>
   </tr>
 </table>
 
