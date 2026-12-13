@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./counsel-eum-banner-v2.png" width="100%" alt="상담e음 | 상담과 기록을 잇다, 국민과의 소통을 잇다. 국민연금 민원 상담이력 작성 지원 생성형 AI">
+<img src="./counsel-eum-banner-v3.png" width="100%" alt="상담e음 | 상담과 기록을 잇다, 국민과의 소통을 잇다. 국민연금 민원 상담이력 작성 지원 생성형 AI">
 
 # 상담e음 | 상담이음
 
