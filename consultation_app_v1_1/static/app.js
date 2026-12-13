@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.02 · clova-dialogue-review';
-const API_BUILD = 'clova-dialogue-review';
+const BUILD = '1.6.03 · clova-overlap-review';
+const API_BUILD = 'clova-overlap-review';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -11,6 +11,9 @@ let termRules = [{
   to: '경영체'
 }, {
   from: '경련체',
+  to: '경영체'
+}, {
+  from: '경련차',
   to: '경영체'
 }];
 
@@ -70,7 +73,7 @@ async function refreshStatus() {
     $('devUpload').hidden = !devUploadEnabled;
     if (!devUploadEnabled) $('devUpload').open = false;
     termRules = s.term_rules || termRules;
-    serverCompatible = s.version === '1.6.02' && s.build === API_BUILD && s.assets_ready === true;
+    serverCompatible = s.version === '1.6.03' && s.build === API_BUILD && s.assets_ready === true;
     const alert = $('versionAlert');
     alert.hidden = serverCompatible;
     alert.textContent = serverCompatible ? '' : `배포 확인 필요 · 화면 ${BUILD} / 서버 ${s.version} (${s.build||'이전 빌드'}). app.py와 static 폴더 전체를 같은 앱 경로에 올린 뒤 다시 배포하세요.`;
@@ -390,7 +393,12 @@ function syncTranscript() {
   const backgroundCount = segments.filter(s => s.background_candidate && !s.included).length;
   const reviewCount = chosen.filter(s => (s.review_reasons || []).length).length;
   $('reviewItems').textContent = chosen.length ? (reviewCount ? `전사 확인이 필요한 발언 ${reviewCount}개` : '') : '상담에 포함할 발언을 선택하세요.';
-  if (backgroundCount) $('reviewItems').textContent += ' · 옆자리 대화 추정 ' + backgroundCount + '개 제외 · 선택 대화만을 해제하면 확인할 수 있습니다.';
+  const reviewExcluded = segments.filter(s => s.primary_selected === false && !s.background_candidate && !s.included).length;
+  const excluded = [
+    backgroundCount ? '옆자리 대화 추정 ' + backgroundCount + '개' : '',
+    reviewExcluded ? '역할 확인 ' + reviewExcluded + '개' : ''
+  ].filter(Boolean);
+  if (excluded.length) $('reviewItems').textContent += ' · ' + excluded.join(' · ') + ' 제외 · 선택 대화만을 해제하면 확인할 수 있습니다.';
   updateButtons();
 }
 
@@ -593,7 +601,7 @@ function applyTerms(rows) {
 function editableSegments(data) {
   if (Array.isArray(data.segments) && data.segments.length) return applyTerms(data.segments.map(s => ({
     ...s,
-    included: !s.background_candidate
+    included: s.primary_selected ?? !s.background_candidate
   })));
   return applyTerms(textSegments(data.transcript));
 }
@@ -778,6 +786,7 @@ async function analyzeRecording() {
       $('rawBox').open = true;
     } else {
       segments = editableSegments(data);
+      if (data.primary_classified === false) $('selectedOnly').checked = false;
     }
     renderSegments();
     if (data.audio_quality) {

@@ -117,6 +117,7 @@ const turns = [
   speaker,
   speaker_unassigned: speaker === '화자 8',
   background_candidate: speaker === '화자 4',
+  primary_selected: speaker === '화자 4' ? false : undefined,
   text,
   start: id,
   end: id + .8
@@ -185,8 +186,8 @@ const sandbox = {
     if (url === '/api/status') return {
       ok: true,
       json: async () => ({
-        version: '1.6.02',
-        build: 'clova-dialogue-review',
+        version: '1.6.03',
+        build: 'clova-overlap-review',
         assets_ready: true,
         auth_required: true,
         authenticated,

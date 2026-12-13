@@ -55,8 +55,8 @@ from record_policy import (
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.6.02"
-BUILD = "clova-dialogue-review"
+VERSION = "1.6.03"
+BUILD = "clova-overlap-review"
 
 
 @asynccontextmanager
@@ -171,7 +171,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.02-dialogue" in html
+            and "?v=1.6.03-overlap" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -251,7 +251,7 @@ def status(request: Request):
         "dev_upload_enabled": dev_upload_enabled(request),
         "asr_provider": clova_speech.provider(),
         "asr_calls": 1 if clova_speech.provider() == "clova" else 2,
-        "asr_max_calls": 2,
+        "asr_max_calls": 3 if clova_speech.provider() == "clova" else 2,
         "audio_model": "CLOVA Speech"
         if clova_speech.provider() == "clova"
         else os.getenv("DIARIZE_MODEL", "gpt-4o-transcribe-diarize"),
@@ -661,60 +661,84 @@ async def transcribe(request: Request):
                 )
             if row["speaker"] == "화자 불명":
                 row["review_reasons"].append("화자 미확인 — 직접 확인")
-        speaker_count = len({row["speaker"] for row in segments} - {"화자 불명"})
-        if sum(len(row["text"]) for row in segments) <= 6500:
-            candidates = clova_speech.sentence_candidates(segments)
-            try:
-                async with asyncio.timeout(25):
-                    result = await api_call(
-                        {
-                            "model": os.getenv("SUMMARY_MODEL", "gpt-4o-mini"),
-                            "store": False,
-                            "response_format": {"type": "json_object"},
-                            "messages": [
-                                {
-                                    "role": "system",
-                                    "content": clova_speech.TURN_REFINEMENT
-                                    + "\n입력 순서에 따른 CLOVA 화자: "
-                                    + json.dumps(
-                                        [row["speaker"] for row in candidates],
-                                        ensure_ascii=False,
-                                    ),
-                                },
-                                {
-                                    "role": "user",
-                                    "content": json.dumps(
-                                        [
-                                            mask_pii(row["text"], terms)
-                                            for row in candidates
-                                        ],
-                                        ensure_ascii=False,
-                                    ),
-                                },
-                            ],
-                        }
+        drafted = clova_speech.sentence_candidates(segments)
+        ambiguous = False
+        if sum(len(row["text"]) for row in drafted) <= 6500:
+            for attempt in range(2):
+                hints = [
+                    [
+                        row["speaker"],
+                        row.get("dialogue_role", "review"),
+                        row.get("start"),
+                        row.get("confidence"),
+                    ]
+                    for row in drafted
+                ]
+                try:
+                    async with asyncio.timeout(20):
+                        result = await api_call(
+                            {
+                                "model": os.getenv("SUMMARY_MODEL", "gpt-4o-mini"),
+                                "store": False,
+                                "response_format": {"type": "json_object"},
+                                "messages": [
+                                    {
+                                        "role": "system",
+                                        "content": clova_speech.TURN_REFINEMENT
+                                        + (
+                                            "\n재판정: 미확정과 별도 대화로 분류된 행을 다시 검토하라. 섞인 두 흐름의 서로 다른 질문·응답을 확인하고, 주 상담의 이어지는 절차 안내나 결정이 잘못 빠진 경우 복원하라. 이미 주 상담 역할이 붙은 행은 기준점으로 사용하라."
+                                            if attempt
+                                            else ""
+                                        )
+                                        + "\n입력 순서별 [화자, 직전 판정, 시작 초, 음성인식 점수]: "
+                                        + json.dumps(hints, ensure_ascii=False),
+                                    },
+                                    {
+                                        "role": "user",
+                                        "content": json.dumps(
+                                            [
+                                                mask_pii(row["text"], terms)
+                                                for row in drafted
+                                            ],
+                                            ensure_ascii=False,
+                                        ),
+                                    },
+                                ],
+                            }
+                        )
+                    calls += 1
+                    choice = result["choices"][0]
+                    if choice.get("finish_reason") != "stop":
+                        continue
+                    proposal = json.loads(choice["message"]["content"])
+                    ambiguous = (
+                        isinstance(proposal, dict) and proposal.get("ambiguous") is True
                     )
-                calls += 1
-                choice = result["choices"][0]
-                if choice.get("finish_reason") == "stop":
-                    refined = clova_speech.apply_turns(
-                        candidates,
-                        json.loads(choice["message"]["content"]),
-                        preserve_unmapped=speaker_count >= 2,
-                    )
-                    if refined is not candidates:
+                    if attempt:
+                        proposal = clova_speech.keep_classified_turns(drafted, proposal)
+                    refined = clova_speech.apply_turns(drafted, proposal)
+                    if any("primary_selected" in row for row in refined):
+                        drafted = segments = refined
+                        if all(
+                            row["dialogue_role"] in ("직원", "민원인")
+                            for row in drafted
+                        ):
+                            break
+                    elif not attempt and refined is not drafted:
+                        # Keep compatible results as transcript fallback.
                         segments = refined
-            except (
-                HTTPException,
-                TimeoutError,
-                ValueError,
-                TypeError,
-                KeyError,
-                IndexError,
-            ):
-                pass
+                except HTTPException:
+                    # Do not retry a rejected or quota-limited upstream request.
+                    break
+                except (TimeoutError, ValueError, TypeError, KeyError, IndexError):
+                    continue
         segments = refine_with_neighbors(segments)
+        primary_classified = any("primary_selected" in row for row in segments)
+        if not primary_classified:
+            for row in segments:
+                row["primary_selected"] = False
         return {
+            "primary_classified": primary_classified,
             "transcript": "\n".join(
                 f"{'화자 미분류' if row.get('speaker_unassigned') else row['speaker']}: {row['text']}"
                 for row in segments
@@ -726,7 +750,15 @@ async def transcribe(request: Request):
             "review_count": sum(bool(row["review_reasons"]) for row in segments),
             "term_change_count": sum(len(row["term_changes"]) for row in segments),
             "asr_refined_count": 0,
-            "warning": "음성 분석이 완료되었습니다.",
+            "warning": (
+                "주 상담 발언을 선택했습니다. 제외된 발언도 필요하면 확인하세요."
+                if primary_classified
+                else (
+                    "두 상담이 섞여 주 상담을 특정하기 어렵습니다. 포함할 발언을 선택하세요."
+                    if ambiguous
+                    else "화자 역할을 확인하지 못했습니다. 상담에 포함할 발언을 선택하세요."
+                )
+            ),
         }
 
     if (
