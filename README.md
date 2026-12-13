@@ -1,3 +1,27 @@
+<div align="center">
+
+<img src="./counsel-eum-banner.png" width="100%" alt="상담e음 | 상담과 기록을 잇다, 국민과의 소통을 잇다. 국민연금 민원 상담이력 작성 지원 생성형 AI">
+
+# 상담e음 | 상담이음
+
+국민연금 민원 상담이력 작성 지원 생성형 AI 웹 서비스
+
+![Python](https://img.shields.io/badge/Python-201B73?style=for-the-badge&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-201B73?style=for-the-badge&logo=fastapi&logoColor=white)
+![OpenAI](https://img.shields.io/badge/OpenAI-GPT-201B73?style=for-the-badge)
+![CLOVA Speech](https://img.shields.io/badge/NAVER-CLOVA%20Speech-201B73?style=for-the-badge)
+
+[![서비스 체험](https://img.shields.io/badge/서비스_체험-4E7814?style=for-the-badge&logo=render&logoColor=white)](https://doitwith4.onrender.com/)
+[![시연 영상](https://img.shields.io/badge/시연_영상-C76700?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/9S_OCuL7B3I)
+
+한양대학교 생성형 AI 개발 · 사랑해조 (4조)
+
+[주요 기능](#주요-기능) · [서비스 체험](#서비스-체험) · [시연 영상](#서비스-시연) · [개발 과정](#개발-과정-및-프로젝트-기록) · [홍보 활동](#홍보-및-사용자-피드백) · [팀 소개](#팀-소개)
+
+</div>
+
+---
+
 # doItWith4
 # 사랑해조
 김재윤 김혜연 이나은 이용미 
@@ -62,3 +86,128 @@
 - AI가 생성한 상담이력은 사용자의 최종 확인 및 수정 과정을 거쳐 활용합니다.
 - 앱은 원본 음성, 전사 내용 및 상담이력을 DB나 파일로 영구 저장하지 않습니다. 새로고침하면 결과가 사라집니다.
 - 접근 코드 인증 및 API 사용량 제한을 적용하여 서비스 이용을 관리합니다.
+
+> 본 프로젝트는 대학 수업에서 개발한 시연용 프로토타입이며, 국민연금공단의 공식 서비스 또는 실제 업무 시스템과 연동된 서비스가 아닙니다. 마스킹이 모든 개인정보를 제거하는 것은 아니므로 공개 시연에는 가상의 상담 내용을 사용해 주세요.
+
+---
+
+## 서비스 시연
+
+<div align="center">
+
+[![상담e음 시연 영상](https://img.youtube.com/vi/9S_OCuL7B3I/hqdefault.jpg)](https://youtu.be/9S_OCuL7B3I)
+
+**이미지를 클릭하면 시연 영상으로 이동합니다.**
+
+[서비스 체험하기](https://doitwith4.onrender.com/) · [상담이력 초안 예시](./%EC%83%81%EB%8B%B4%EC%9D%B4%EC%9D%8C%20%C2%B7%20%EC%83%81%EB%8B%B4%EC%9D%B4%EB%A0%A5%20%EC%B4%88%EC%95%88.pdf)
+
+</div>
+
+<!-- 실제 서비스 화면을 저장소에 올린 후 아래에 이미지 링크를 추가하세요. -->
+
+## 서비스 처리 과정
+
+```mermaid
+flowchart TD
+    A[상담직원: 웹 브라우저 녹음] --> B[상담 종료 및 음성 전송]
+    B --> C[CLOVA Speech: 음성인식 및 화자 분리]
+    C --> D[전사 결과 마스킹]
+    D --> E[직원: 화자 선택 및 전사 검토]
+    E --> F[마스킹된 텍스트 및 업무 특화 프롬프트]
+    F --> G[OpenAI GPT: 상담이력 초안 생성]
+    G --> H[직원: 최종 검토 및 수정]
+    H --> I[상담이력 복사]
+    classDef staff fill:#EDEDF8,stroke:#201B73,color:#201B73,stroke-width:2px;
+    classDef process fill:#F1F8DD,stroke:#82AA27,color:#284500,stroke-width:1.5px;
+    classDef ai fill:#FFF1DF,stroke:#F08300,color:#713B00,stroke-width:2px;
+    class A,E,H,I staff;
+    class B,D,F process;
+    class C,G ai;
+```
+
+AI는 상담이력 작성을 보조하며, 최종 기록의 확인과 활용은 상담직원이 담당합니다.
+
+## 개발 과정 및 프로젝트 기록
+
+| 날짜 (2026년) | 진행 내용 | 관련 자료 |
+| --- | --- | --- |
+| 11.06 | 프로젝트 회의 | [회의록](./1106%20%ED%9A%8C%EC%9D%98%EB%A1%9D%20%28Zoom%29) |
+| 11.09 | 프로젝트 회의 | [회의록](./1109%20%ED%9A%8C%EC%9D%98%EB%A1%9D%28zoom%29) |
+| 11.12 | 1차 데이터 수집 | [수집 기록](./1112%201%EC%B0%A8%20%EB%8D%B0%EC%9D%B4%ED%84%B0%20%EC%88%98%EC%A7%91) |
+| 11.16 | 음성인식 테스트 | [테스트 기록](./1116%20%EC%9D%8C%EC%84%B1%EC%9D%B8%EC%8B%9D%20%ED%85%8C%EC%8A%A4%ED%8A%B8.md) |
+| 11.18–19 | 2·3차 데이터 추가 | [2차](./1118%202%EC%B0%A8%20%EB%8D%B0%EC%9D%B4%ED%84%B0%20%EC%B6%94%EA%B0%80) · [3차](./1119%203%EC%B0%A8%20%EB%8D%B0%EC%9D%B4%ED%84%B0%20%EC%B6%94%EA%B0%80) · [회의록](./1119%20%ED%9A%8C%EC%9D%98%EB%A1%9D) |
+| 11.21 | 초기 개발 및 오류 점검 | [개발 기록](./1121_%EC%9B%B9%EC%84%9C%EB%B9%84%EC%8A%A4_%EC%B4%88%EA%B8%B0%EA%B0%9C%EB%B0%9C_%EB%B0%8F_%EC%98%A4%EB%A5%98%EC%88%98%EC%A0%95.md) |
+| 11.30 | v1.1 개발 및 웹 배포 테스트 | [개발 기록](./1130%20v1.1%20%EA%B0%9C%EB%B0%9C%20%ED%98%84%ED%99%A9) |
+| 12.02 | v1.4 진행 공유 및 분류·보안 개선 논의 | [회의록](./1202_%ED%9A%8C%EC%9D%98%EB%A1%9D.md) |
+| 12.06 | 프로젝트 회의 | [회의 기록](./1206%20%ED%9A%8C%EC%9D%98) |
+
+## 테스트 및 개선 기록
+
+2026년 11월 21일 초기 구현 점검에서는 Python 자동 테스트 7건과 JavaScript 구문 검사를 통과했습니다. 테스트에 사용한 외부 AI API 응답은 모의 응답이며, 이 결과는 현재 배포 버전 전체의 성능이나 음성인식 정확도를 보장하지 않습니다.
+
+이후 개발 과정에서는 음원 처리, 전사 응답 형식, 화자 선택, 개인정보 마스킹, 데모 및 실제 분석 구분 등을 점검하고 개선했습니다.
+
+- [초기 테스트 보고서](./TEST_REPORT.md)
+- [v1.0 문제 및 미검증 범위](./KNOWN_ISSUES.md)
+- [v1.1 개발 및 개선 기록](./1130%20v1.1%20%EA%B0%9C%EB%B0%9C%20%ED%98%84%ED%99%A9)
+
+## 홍보 및 사용자 피드백
+
+서비스의 개발 취지와 사용 방법을 알리고, 업무 적합성과 사용자 편의성을 검토할 수 있도록 홍보 자료와 시연 콘텐츠를 제작했습니다.
+
+| 구분 | 내용 |
+| --- | --- |
+| 홍보 포스터 | 서비스의 목적과 핵심 기능 소개 |
+| 숏폼 콘텐츠 | 상담직원의 기록 작성 어려움을 소재로 서비스 홍보 |
+| 시연 영상 | 실제 서비스 사용 흐름과 생성 결과 소개 |
+
+📂 [홍보 자료 모아보기](./Promo) · 🎬 [시연 영상](https://youtu.be/9S_OCuL7B3I)
+
+<!-- 실제 취합한 사용자 피드백과 확인된 반영 결과가 있다면 여기에 추가하세요. -->
+
+## 기대 효과 및 향후 개선 방향
+
+| 기대 효과 | 향후 개선 방향 |
+| --- | --- |
+| 상담이력 작성 부담 감소 | 수기 작성과 AI 보조 작성의 실제 소요시간 비교 |
+| 기록 지연에 따른 내용 누락 감소 | 날짜·금액·전문용어 등 중요 항목의 정확도 검증 |
+| 일관된 상담기록 작성 지원 | 다양한 상담 유형 및 소음 환경에서 추가 테스트 |
+
+위 효과는 개발 목표이며, 정량적인 업무 개선 성과로 검증된 수치는 아닙니다.
+
+## 팀 소개
+
+**사랑해조 (4조)** · 한양대학교 생성형 AI 개발
+
+<div align="center">
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="./jaeyoon_avatar.png" width="150" alt="김재윤 캐릭터"></td>
+    <td align="center" width="25%"><img src="./hyeyeon_avatar.png" width="150" alt="김혜연 캐릭터"></td>
+    <td align="center" width="25%"><img src="./naeun_avatar.png" width="150" alt="이나은 캐릭터"></td>
+    <td align="center" width="25%"><img src="./yongmi_avatar.png" width="150" alt="이용미 캐릭터"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>김재윤</strong></td>
+    <td align="center"><strong>김혜연</strong></td>
+    <td align="center"><strong>이나은</strong></td>
+    <td align="center"><strong>이용미</strong></td>
+  </tr>
+</table>
+
+<!-- 팀원별 담당 역할은 확인 후 추가할 수 있습니다. -->
+
+</div>
+
+---
+
+<div align="center">
+
+**상담과 기록을 잇다, 상담e음**
+
+디자인은 [국민연금공단 CI](https://www.nps.or.kr/pbcpgdnc/ci/getOHAG0010M0.do)의 색상과 곡선 모티프를 참고하였으며, 배너는 본 학생 프로젝트를 위한 독자 디자인입니다.
+
+[서비스 체험](https://doitwith4.onrender.com/) · [시연 영상](https://youtu.be/9S_OCuL7B3I) · [MIT License](./LICENSE)
+
+</div>
