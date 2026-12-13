@@ -11,7 +11,7 @@
 ![OpenAI](https://img.shields.io/badge/OpenAI-GPT-201B73?style=for-the-badge)
 ![CLOVA Speech](https://img.shields.io/badge/NAVER-CLOVA%20Speech-201B73?style=for-the-badge)
 
-[![서비스 체험](https://img.shields.io/badge/서비스_체험-4E7814?style=for-the-badge&logo=render&logoColor=white)](https://doitwith4.onrender.com/)
+[![서비스 체험](https://img.shields.io/badge/서비스_체험-4E7814?style=for-the-badge&logo=render&logoColor=white)](https://test1-2-0fz2.onrender.com/)
 [![시연 영상](https://img.shields.io/badge/시연_영상-C76700?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/9S_OCuL7B3I)
 
 한양대학교 생성형 AI 개발 · 사랑해조💙 (4조)
@@ -91,7 +91,7 @@
 * **상담이력 검토 및 복사:** 생성된 상담이력 및 해시태그 수정·복사
 
 ## 서비스 체험
-🔗 [상담이음 바로가기](https://doitwith4.onrender.com/)
+🔗 [상담이음 바로가기](https://test1-2-0fz2.onrender.com/)
 
 - 체험 코드 입력 후 서비스 이용 가능
 - 본 서비스는 외부 AI API를 활용하므로, 개인정보 보호를 위해 가상의 상담 내용 또는 개인정보 수집·이용 및 외부 전송에 대한 동의를 받은 상담 내용만 이용해 주세요.
@@ -122,7 +122,7 @@
 
 **이미지를 클릭하면 시연 영상으로 이동합니다.**
 
-[서비스 체험하기](https://doitwith4.onrender.com/) · [상담이력 초안 예시](./%EC%83%81%EB%8B%B4%EC%9D%B4%EC%9D%8C%20%C2%B7%20%EC%83%81%EB%8B%B4%EC%9D%B4%EB%A0%A5%20%EC%B4%88%EC%95%88.pdf)
+[서비스 체험하기](https://test1-2-0fz2.onrender.com/) · [상담이력 초안 예시](./%EC%83%81%EB%8B%B4%EC%9D%B4%EC%9D%8C%20%C2%B7%20%EC%83%81%EB%8B%B4%EC%9D%B4%EB%A0%A5%20%EC%B4%88%EC%95%88.pdf)
 
 </div>
 
@@ -240,7 +240,7 @@ AI는 상담이력 작성을 보조하며, 최종 기록의 확인과 활용은 
 
 한양대학교 생성형 AI 개발 4조
 
-[![서비스 체험](https://img.shields.io/badge/서비스_체험-201B73?style=for-the-badge)](https://doitwith4.onrender.com/)
+[![서비스 체험](https://img.shields.io/badge/서비스_체험-201B73?style=for-the-badge)](https://test1-2-0fz2.onrender.com/)
 [![시연 영상](https://img.shields.io/badge/시연_영상-F08300?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/9S_OCuL7B3I)
 [![MIT License](https://img.shields.io/badge/License-MIT-82AA27?style=for-the-badge)](./LICENSE)
 
