@@ -102,6 +102,17 @@ TOPICS = (
     ),
 )
 TOPIC_BY_ID = {topic.id: topic for topic in TOPICS}
+# These benefit labels name distinct payments. An adjacent subject such as a
+# dependent pension amount does not establish a survivor benefit discussion.
+DIRECT_BENEFIT_EVIDENCE = {
+    "benefit-old-age": re.compile(r"노령\s*연금|조기\s*(?:노령\s*)?연금"),
+    "benefit-survivor": re.compile(
+        r"유족\s*연금|(?:배우자|가족|가입자|수급자)(?:가|의)?\s*(?:사망|돌아가)"
+        r"[^.!?。]{0,45}(?:연금|수급권)"
+    ),
+    "benefit-disability": re.compile(r"장애\s*연금|장애\s*(?:수급권|급여)"),
+    "benefit-lump-sum": re.compile(r"(?:반환|사망)\s*일시금"),
+}
 
 
 def taxonomy_payload():
@@ -134,6 +145,16 @@ def classification_schema():
     }
 
 
+def unsupported_benefit_labels(category, sources):
+    """Remove labels of benefits with neither a literal nor a descriptive anchor."""
+    for topic_id, pattern in DIRECT_BENEFIT_EVIDENCE.items():
+        label = TOPIC_BY_ID[topic_id].label
+        if label in category and not any(
+            pattern.search(source) for source in sources.values()
+        ):
+            yield label
+
+
 def validate_classifications(value, sources):
     """Reject malformed output; drop unsupported labels, deduplicate exact topics.
 
@@ -159,6 +180,13 @@ def validate_classifications(value, sources):
             raise ValueError("Invalid topic evidence")
         if not refs or any(ref not in sources for ref in refs):
             warnings.append("근거 발언을 확인하지 못한 해시태그를 제외했습니다.")
+            continue
+        if (
+            requirement := DIRECT_BENEFIT_EVIDENCE.get(topic_id)
+        ) is not None and not any(requirement.search(sources[ref]) for ref in refs):
+            warnings.append(
+                "해당 급여가 근거 발언에 나타나지 않아 해시태그를 제외했습니다."
+            )
             continue
         if topic_id not in accepted:
             accepted[topic_id] = []

@@ -102,7 +102,15 @@ class TaxonomyTests(unittest.TestCase):
 
     def test_whole_taxonomy_has_unique_safe_hashtags(self):
         rows, tags, _ = validate_classifications(
-            [{"topic_id": t.id, "source_ids": ["S1"]} for t in TOPICS], self.sources
+            [
+                {"topic_id": topic.id, "source_ids": [f"S{index}"]}
+                for index, topic in enumerate(TOPICS, 1)
+            ],
+            {
+                f"S{index}": "직원: "
+                + topic.label.replace("반환(사망)일시금", "반환일시금")
+                for index, topic in enumerate(TOPICS, 1)
+            },
         )
         self.assertEqual(len(rows), 16)
         self.assertEqual(len(tags), 19)

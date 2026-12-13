@@ -76,10 +76,30 @@ FOLLOW_UP_ACTOR = re.compile(
     r"(직원|담당자|상담원|민원인|고객|신청인)(?:이|가|께서)\s*"
 )
 FOLLOW_UP = re.compile(r"확인\s*예정|확인해\s*주|확인\s*요청|연락|회신|전화")
+AMENDED = re.compile(r"정정|정확한|다시\s*(?:안내|확인)|최종\s*(?:확인|안내)")
+INVALIDATED = re.compile(r"잘못|틀렸|오독|착오|정정\s*전|취소(?:한|했)|전에\s*말한")
+REJOIN = re.compile(
+    r"재\s*가입\s*(?:예정|완료|접수|하기로|확정)|다시\s*가입\s*(?:신청|예정|완료)"
+)
+DISPUTED_ASSERTIONS = (
+    re.compile(
+        r"(?:(?:회신|답변|안내|처리)\s*)?기한(?:을|이)?\s*(?:넘(?:겼|겨|김|었)|지났|초과)"
+    ),
+    re.compile(r"(?:서류|자료).{0,15}재\s*제출.{0,12}(?:요구했|요청했|통지했)"),
+)
+EXISTING_DEBIT = re.compile(r"기존\s*계좌.{0,12}출금")
 HISTORICAL = re.compile(r"지난\s*달|이전\s*회차|과거|종전|예전에|작년에")
 SUBJECT = re.compile(r"기존\s*계좌|새\s*계좌|신규\s*계좌|배우자|대리인|본인")
 PARTIAL_CHOICE = re.compile(r"나머지.{0,20}납부.{0,12}(?:않|안\s*하)")
 DEADLINE = re.compile(r"기한|까지|말일|이내|마감")
+MONTH_TOPICS = {
+    "catch_up": r"추납|추후\s*납부",
+    "pension_claim": r"노령\s*연금|지급\s*청구|청구\s*(?:기간|개월)",
+    "arrears": r"미납",
+}
+MONTH_TOPIC = re.compile(
+    "|".join(f"(?P<{key}>{pattern})" for key, pattern in MONTH_TOPICS.items())
+)
 DATE_TOKEN = re.compile(
     FULL_DATE.pattern
     + "|"
@@ -170,8 +190,12 @@ def values(statement):
                 "contact" if EVENT_TOKEN.search(text) or DEADLINE.search(text) else ""
             )
         purpose = ""
-        if kind == "months" and re.search(r"최대|가능", text):
-            purpose = "eligible"
+        if kind == "months":
+            explicit_topic = closest(list(MONTH_TOPIC.finditer(text)), match)
+            if re.search(r"최대|가능", text):
+                purpose = "eligible"
+            if explicit_topic:
+                purpose = f"{purpose}:{explicit_topic}"
         if kind == "date" and DEADLINE.search(text):
             purpose = "deadline"
         yield kind, value, topic, purpose
@@ -247,9 +271,54 @@ def outcome_claims(statement):
             yield event, status, bool(HISTORICAL.search(clause)), subject_of(clause)
 
 
+def staff_notice(item: Statement):
+    return item.role != "customer" and not item.reported and not item.text.endswith("?")
+
+
+def superseded_values(sources):
+    source = list(statements("\n".join(sources.values())))
+    # A value identified as erroneous in the same clause is not valid by
+    # mere appearance. Reuse it only when explicitly restored as correct.
+    invalid_money = set()
+    valid_money = set()
+    for item in source:
+        if not staff_notice(item):
+            continue
+        values = {
+            re.sub(r"[\s,]+", "", normalize_amounts(match[0]))
+            for match in MONEY.finditer(item.text)
+        }
+        if INVALIDATED.search(item.text):
+            invalid_money.update(values)
+        elif AMENDED.search(item.text):
+            valid_money.update(values)
+    return invalid_money - valid_money
+
+
+def replaced_visit_dates(source_statements):
+    proposed = set()
+    committed = set()
+    amended = set()
+    for item in source_statements:
+        if not re.search(r"방문|다시\s*(?:오|올)", item.text):
+            continue
+        dates = {value for kind, value, _, _ in values(item) if kind == "date"}
+        if staff_notice(item) and AMENDED.search(item.text):
+            amended.update(dates)
+        elif item.text.endswith("?"):
+            proposed.update(dates)
+        elif REPORTED.search(item.text) is None and re.search(
+            r"가겠|오겠|방문하겠|방문할게|갈게|올게", item.text
+        ):
+            committed.update(dates)
+    return proposed - committed - amended if len(amended) == 1 else set()
+
+
 def protect_critical_outcomes(record, evidence, sources):
     """Withhold high-impact claims unless the transcript supports their scope."""
     source_statements = list(statements("\n".join(sources.values())))
+    blocked_money = superseded_values(sources)
+    replaced_dates = replaced_visit_dates(source_statements)
     stated_changes = {
         match.groups()
         for item in source_statements
@@ -281,6 +350,12 @@ def protect_critical_outcomes(record, evidence, sources):
         if not item.reported and not item.conditional
         for fact in outcome_claims(item)
     ]
+    rejoin_stated = any(
+        REJOIN.search(item.text) for item in source_statements if not item.reported
+    )
+    existing_debit_stated = any(
+        fact[0] == "debit" and fact[3] == "기존계좌" for fact, _ in source_outcomes
+    )
     warnings = set()
     for field, draft in record.items():
         if field == "visit_status":
@@ -292,6 +367,24 @@ def protect_critical_outcomes(record, evidence, sources):
                 match.groups() not in stated_changes
                 for match in AMOUNT_CHANGE.finditer(normalize_amounts(candidate.text))
             )
+            blocked |= bool(REJOIN.search(candidate.text)) and not rejoin_stated
+            if "complaint_reason" in record and not attributed:
+                for dispute in DISPUTED_ASSERTIONS:
+                    if dispute.search(candidate.text):
+                        alleged = any(
+                            item.reported and dispute.search(item.text)
+                            for item in source_statements
+                        )
+                        verified = any(
+                            staff_notice(item)
+                            and dispute.search(item.text)
+                            and not item.conditional
+                            for item in source_statements
+                        )
+                        blocked |= alleged and not verified
+            if EXISTING_DEBIT.search(candidate.text) and not attributed:
+                if not re.search(r"확인|조회|문의|요청|출금일", candidate.text):
+                    blocked |= not existing_debit_stated
             for kind, value, topic, purpose in values(candidate):
                 matches = [
                     (source_fact, item)
@@ -299,6 +392,7 @@ def protect_critical_outcomes(record, evidence, sources):
                     if source_fact[:2] == (kind, value)
                 ]
                 if kind == "money":
+                    blocked |= value in blocked_money
                     compatible = [
                         item
                         for fact, item in matches
@@ -334,6 +428,11 @@ def protect_critical_outcomes(record, evidence, sources):
                             ESTIMATE.search(item.text) for item in compatible
                         )
                 if kind == "date":
+                    if value in replaced_dates and (
+                        re.search(r"방문|다시\s*(?:오|올)", candidate.text)
+                        or (field == "follow_up" and not topic)
+                    ):
+                        blocked = True
                     if topic == "contact" and (actor := follow_up_actor(candidate)):
                         source_actors = {
                             follow_up_actor(item)
@@ -352,15 +451,20 @@ def protect_critical_outcomes(record, evidence, sources):
                         and all(fact[2] and fact[2] != topic for fact, _ in matches)
                     ):
                         blocked = True
-                if (
-                    kind == "months"
-                    and topic == "acceptance"
-                    and not purpose
-                    and matches
-                ):
-                    if not any(
-                        fact[3] != "eligible" and not item.conditional
-                        for fact, item in matches
+                if kind == "months":
+                    use, _, month_topic = purpose.partition(":")
+                    related = {fact[3].partition(":")[2] for fact, _ in matches} - {""}
+                    if month_topic and related and month_topic not in related:
+                        blocked = True
+                    if (
+                        topic == "acceptance"
+                        and not use
+                        and matches
+                        and not any(
+                            fact[3].partition(":")[0] != "eligible"
+                            and not item.conditional
+                            for fact, item in matches
+                        )
                     ):
                         blocked = True
             for event, status, historical, subject in outcome_claims(candidate):

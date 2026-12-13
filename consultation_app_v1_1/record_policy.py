@@ -258,8 +258,9 @@ def retain_explicit_details(record, evidence, sources):
             evidence["action"].append(source)
 
 
+AMOUNT_TAIL = r"(?:[1-9]\d?\s*천\s*(?:[1-9]\d?\s*백\s*)?|[1-9]\d?\s*백\s*|[\d,]{1,5})"
 MONEY = re.compile(
-    r"(?<![\d,.])([\d,]+)\s*만\s*([\d,]{1,5})?\s*원|(?<![\d,.])([\d,]+)\s*원"
+    rf"(?<![\d,.])([\d,]+)\s*만\s*({AMOUNT_TAIL})?\s*원|(?<![\d,.])([\d,]+)\s*원"
 )
 MONTHS = re.compile(r"(?<![\d,.])\d+\s*개월")
 
@@ -276,7 +277,15 @@ def normalize_amounts(text, *, preserve_approximate=False):
             amount = int(match[3].replace(",", ""))
         else:
             amount = int(match[1].replace(",", "")) * 10000
-            amount += int((match[2] or "0").replace(",", ""))
+            tail = re.sub(r"[,\s]+", "", match[2] or "0")
+            if re.search(r"[천백]", tail):
+                units = {"천": 1000, "백": 100}
+                amount += sum(
+                    int(number) * units[unit]
+                    for number, unit in re.findall(r"(\d+)([천백])", tail)
+                )
+            else:
+                amount += int(tail)
         return f"{amount:,}원"
 
     return MONEY.sub(

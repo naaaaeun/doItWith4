@@ -40,11 +40,18 @@ from pydantic import BaseModel, Field, ConfigDict, StrictBool
 from audio_processing import prepare_audio, encode_for_api
 from refinement import refine_segments, refine_with_neighbors, TERM_RULES, omit_routine
 from glossary import all_terms, select_terms
-from taxonomy import classification_schema, taxonomy_payload, validate_classifications
+from taxonomy import (
+    classification_schema,
+    taxonomy_payload,
+    unsupported_benefit_labels,
+    validate_classifications,
+)
 from security import JsonBodyLimitMiddleware
 import clova_speech
 from prompts import HISTORY_INSTRUCTION, HASHTAG_INSTRUCTION
 from outcome_validation import protect_critical_outcomes
+from explicit_facts import recover_explicit_facts
+from critical_preflight import protect_final_history
 from record_policy import (
     append_grounded_facts,
     concise_action,
@@ -60,8 +67,8 @@ from record_policy import (
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.6.06"
-BUILD = "critical-claim-validation"
+VERSION = "1.6.07"
+BUILD = "critical-preflight"
 
 
 @asynccontextmanager
@@ -176,7 +183,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.06-critical-claims" in html
+            and "?v=1.6.07-critical-preflight" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -1143,6 +1150,15 @@ async def summary(body: SummaryRequest, request: Request):
     warnings.extend(fix_outcome_claims(record, evidence, sources))
     recover_outcome_details(record, evidence, sources)
     warnings.extend(protect_critical_outcomes(record, evidence, sources))
+    recover_explicit_facts(record, evidence, sources)
+    unsupported = set(unsupported_benefit_labels(record["category"], sources))
+    if unsupported:
+        record["category"] = " · ".join(
+            part.strip()
+            for part in re.split(r"[·,/]+", record["category"])
+            if part.strip() and not any(label in part for label in unsupported)
+        )
+        warnings.append("근거 발언에 없는 급여 유형을 초안에서 제외했습니다.")
     uncertainty = omit_routine(record["uncertainties"], uncertainties=True)
     record["uncertainties"] = uncertainty or "추가 확인사항 언급 없음"
     record = {
@@ -1157,6 +1173,7 @@ async def summary(body: SummaryRequest, request: Request):
     warnings = [w for w in warnings if not w.startswith(FIELDS["visit_status"] + ":")]
     if review_record_numbers(record, masked):
         warnings.append("초안의 금액 또는 개월 수를 근거 발언에서 확인해 주세요.")
+    warnings.extend(protect_final_history(record, evidence, sources))
     line = history_line(record, is_complaint=body.is_complaint, hashtags=hashtags)
     return {
         "record": record,
