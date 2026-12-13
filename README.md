@@ -241,6 +241,12 @@ Google Forms를 통해 수집한 사용자 의견을 분석하고, 실제 서비
 
 상담과 기록을 잇다, 국민과의 소통을 잇다.
 
+상담e음이 마음에 드셨다면 ⭐ **Star**로 응원해 주세요!
+
+여러분의 관심과 응원이 이음이의 성장에 큰 힘이 됩니다. 🌱
+
+[![GitHub Stars](https://img.shields.io/github/stars/naaaaeun/doItWith4?style=for-the-badge&color=F08300&logo=github&label=STAR)](https://github.com/naaaaeun/doItWith4)
+
 **Made with 💙 by 사랑해조**
 
 한양대학교 생성형 AI 개발 4조
