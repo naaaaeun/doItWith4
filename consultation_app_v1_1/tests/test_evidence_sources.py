@@ -106,7 +106,11 @@ class EvidenceSourceTests(unittest.TestCase):
             )
         self.assertEqual(r.status_code, 200)
         body = r.json()
-        for expected in ("일시납 선택", "가상계좌 발송 예정", "52만 원에서 72만 원"):
+        for expected in (
+            "일시납 선택",
+            "가상계좌 발송 예정",
+            "520,000원에서 720,000원",
+        ):
             self.assertIn(expected, body["line"])
         self.assertNotIn("접수 완료", body["line"])
         self.assertIn(
@@ -222,6 +226,19 @@ class EvidenceSourceTests(unittest.TestCase):
 
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
-        self.assertEqual(data["version"], "1.5.3")
-        self.assertEqual(data["build"], "clova-sentence-turns-13")
+        self.assertEqual(data["version"], "1.6.0")
+        self.assertEqual(data["build"], "clova-review-1")
         self.assertTrue(data["assets_ready"])
+
+
+class NumericReviewTests(unittest.TestCase):
+    def test_numeric_review_formats_supported_values_and_marks_unsupported_values(self):
+        from record_policy import review_record_numbers
+
+        record = {
+            "request": "추납 신청",
+            "action": "월 보험료 9만 6230원, 91개월",
+            "follow_up": "",
+        }
+        self.assertTrue(review_record_numbers(record, "월 보험료 96,230원, 119개월"))
+        self.assertEqual(record["action"], "월 보험료 96,230원, [개월 수 확인 필요]")

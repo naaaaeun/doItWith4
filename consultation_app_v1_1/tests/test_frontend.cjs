@@ -184,8 +184,8 @@ const sandbox = {
     if (url === '/api/status') return {
       ok: true,
       json: async () => ({
-        version: '1.5.3',
-        build: 'clova-sentence-turns-13',
+        version: '1.6.0',
+        build: 'clova-review-1',
         assets_ready: true,
         auth_required: true,
         authenticated,
@@ -364,6 +364,16 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal($('transcribe').disabled, false);
   await $('transcribe').click();
   assert.equal(audioOptions.headers['X-Audio-Extension'], '.wav');
+  $('output').value = '임의가입 처리 / 96,230원 / 119개월';
+  $('output').oninput();
+  assert.equal($('medianOption').hidden, false);
+  assert.equal($('outputPreview').querySelectorAll('strong').length, 2);
+  $('medianConfirmed').checked = true;
+  $('medianConfirmed').onchange();
+  assert.match($('output').value, /^중위수 기준으로 임의가입 처리/);
+  $('medianConfirmed').checked = false;
+  $('medianConfirmed').onchange();
+  assert.match($('output').value, /^임의가입 처리/);
   console.log('PASS: login toast, removed controls, 7 speakers, individual exclusion, summary payload, segment replay, pending deletion, 15-minute cap, removed category control, complaint flag, source-backed hashtag selection');
 })().catch(e => {
   console.error(e);

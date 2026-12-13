@@ -8,3 +8,7 @@
 .result-tabs{display:flex;gap:6px;margin-bottom:12px;border-bottom:1px solid #dbe5df;padding-bottom:8px}.result-tabs [aria-selected="true"]{background:#176d59;color:white}.complaint{padding:6px 0;margin-top:8px;font-weight:600}#hashtagPanel{min-height:110px}[hidden]{display:none!important}
 
 .hashtag-list{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.tag-card{padding:7px 10px;border:1px solid #cdded5;border-radius:8px;background:#f5faf7;max-width:100%}.tag-card>summary{display:flex;align-items:center;gap:7px;cursor:pointer;font-weight:600}.tag-card p{font-size:12px;line-height:1.6;margin-top:8px;max-width:650px;overflow-wrap:anywhere}
+
+.term-corrected { color: #254974; font-weight: 600; }
+.output-preview { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: .5rem; }
+#medianOption:not([hidden]) { display: block; margin-block: .5rem; }

@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.5.3 · clova-sentence-turns-13';
-const API_BUILD = 'clova-sentence-turns-13';
+const BUILD = '1.6.0 · clova-review-1';
+const API_BUILD = 'clova-review-1';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -67,7 +67,7 @@ async function refreshStatus() {
     $('devUpload').hidden = !devUploadEnabled;
     if (!devUploadEnabled) $('devUpload').open = false;
     termRules = s.term_rules || termRules;
-    serverCompatible = s.version === '1.5.3' && s.build === API_BUILD && s.assets_ready === true;
+    serverCompatible = s.version === '1.6.0' && s.build === API_BUILD && s.assets_ready === true;
     const alert = $('versionAlert');
     alert.hidden = serverCompatible;
     alert.textContent = serverCompatible ? '' : `배포 확인 필요 · 화면 ${BUILD} / 서버 ${s.version} (${s.build||'이전 빌드'}). app.py와 static 폴더 전체를 같은 앱 경로에 올린 뒤 다시 배포하세요.`;
@@ -116,10 +116,58 @@ $('logout').onclick = async () => {
   }
 };
 
+function renderHighlights(element, text, pattern, tag, className = '') {
+  const parts = [];
+  let end = 0;
+  for (const match of text.matchAll(pattern)) {
+    parts.push(document.createTextNode(text.slice(end, match.index)));
+    const mark = document.createElement(tag);
+    mark.className = className;
+    mark.textContent = match[0];
+    parts.push(mark);
+    end = match.index + match[0].length;
+  }
+  parts.push(document.createTextNode(text.slice(end)));
+  element.replaceChildren(...parts);
+}
+
+const enrollment = /(?<!(?:중위수 기준으로 |미|안 ))(?<![가-힣])(?:(?:기타\s*)?임의\s*(?:계속\s*)?|국민연금\s*)?가입\s*(?:처리|완료)(?!\s*(?:예정|여부|필요|불가|안내|하기로|되지))/u;
+const medianPrefix = '중위수 기준으로 ';
+let medianPosition = null;
+
+function refreshOutput() {
+  const value = $('output').value;
+  renderHighlights($('outputPreview'), value,
+    /\[(?:금액|개월 수) 확인 필요\]|\d[\d,]*\s*(?:만\s*)?원|\d+\s*개월|(?:다음|이번)\s*달\s*말일|\d{4}년\s*\d+월\s*\d+일|\d+월\s*(?:\d+일|말일)/g,
+    'strong');
+  const marked = medianPosition !== null && value.startsWith(medianPrefix, medianPosition);
+  $('medianConfirmed').checked = marked;
+  $('medianOption').hidden = !marked && !enrollment.test(value);
+
+}
+
+$('output').oninput = refreshOutput;
+$('medianConfirmed').onchange = () => {
+  const output = $('output');
+  if ($('medianConfirmed').checked) {
+    const match = enrollment.exec(output.value);
+    if (match) {
+      medianPosition = match.index;
+      output.value = output.value.slice(0, medianPosition) + medianPrefix + output.value.slice(medianPosition);
+    }
+  } else if (medianPosition !== null && output.value.startsWith(medianPrefix, medianPosition)) {
+    output.value = output.value.slice(0, medianPosition) + output.value.slice(medianPosition + medianPrefix.length);
+    medianPosition = null;
+  }
+  refreshOutput();
+};
+
 function clearResult() {
   record = null;
   $('evidence').replaceChildren();
   $('output').value = '';
+  medianPosition = null;
+  refreshOutput();
   $('copy').disabled = true;
 }
 
@@ -214,6 +262,8 @@ function clearSession(all = false) {
   invalidate();
   renderSegments();
   if (all) {
+
+
     $('terms').value = '';
     updateButtons();
   }
@@ -340,7 +390,25 @@ function renderSegments() {
       original.textContent = '보정 전: ' + s.original_text;
       info.append(original);
     }
-    row.append(check, time, name, text, info);
+    let editor = text;
+    const corrected = [...new Set((s.term_changes || []).map(change => change.to))]
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length)
+      .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    if (corrected.length) {
+      editor = document.createElement('details');
+      const preview = document.createElement('summary');
+      preview.title = '클릭하여 발언 수정';
+      const pattern = new RegExp(corrected.join('|'), 'g');
+      renderHighlights(preview, s.text, pattern, 'span', 'term-corrected');
+      editor.append(preview, text);
+      const onEdit = text.oninput;
+      text.oninput = () => {
+        onEdit();
+        renderHighlights(preview, text.value, pattern, 'span', 'term-corrected');
+      };
+    }
+    row.append(check, time, name, editor, info);
     $('segmentList').append(row);
   }
   if (!shown) {
@@ -678,6 +746,8 @@ $('summarize').onclick = async () => {
     if (version !== epoch) return;
       record = data.record;
     $('output').value = data.line;
+    medianPosition = null;
+    refreshOutput();
     $('evidence').replaceChildren();
     const quotes = [...new Set(Object.values(data.evidence || {}).flat())];
     for (const quote of quotes) {

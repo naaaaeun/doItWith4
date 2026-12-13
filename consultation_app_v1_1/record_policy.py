@@ -218,6 +218,57 @@ def retain_explicit_details(record, evidence, sources):
             evidence["action"].append(source)
 
 
+MONEY = re.compile(
+    r"(?<![\d,.])([\d,]+)\s*만\s*([\d,]{1,5})?\s*원|(?<![\d,.])([\d,]+)\s*원"
+)
+MONTHS = re.compile(r"(?<![\d,.])\d+\s*개월")
+
+
+def normalize_amounts(text):
+    def format_amount(match):
+        if match[3]:
+            amount = int(match[3].replace(",", ""))
+        else:
+            amount = int(match[1].replace(",", "")) * 10000
+            amount += int((match[2] or "0").replace(",", ""))
+        return f"{amount:,}원"
+
+    return MONEY.sub(
+        lambda match: (
+            format_amount(match)
+            if all(
+                len(group) <= 24 and any(c.isdigit() for c in group)
+                for group in match.groups()
+                if group
+            )
+            else match[0]
+        ),
+        text,
+    )
+
+
+def review_record_numbers(record, transcript):
+    source = normalize_amounts(transcript)
+    flagged = False
+    for key in ("action", "request", "follow_up"):
+        value = normalize_amounts(record[key])
+        for pattern in (MONEY, MONTHS):
+            supported = {
+                re.sub(r"\s+", "", match[0]) for match in pattern.finditer(source)
+            }
+
+            def verify(match):
+                nonlocal flagged
+                if re.sub(r"\s+", "", match[0]) in supported:
+                    return match[0]
+                flagged = True
+                return "[금액 확인 필요]" if pattern is MONEY else "[개월 수 확인 필요]"
+
+            value = pattern.sub(verify, value)
+        record[key] = value
+    return flagged
+
+
 def history_line(record, is_complaint=False, hashtags=()):
     fields = (
         "visit_status",
@@ -248,10 +299,33 @@ def history_line(record, is_complaint=False, hashtags=()):
             value = informative(item)
             if key == "visit_status" and not value:
                 value = "본인내방"
-            normalized = re.sub(r"\s+", "", value)
+            normalized = re.sub(r"[\s.。]+", "", normalize_amounts(value))
             if value and normalized not in seen:
                 parts.append(value)
                 seen.add(normalized)
+    # Drop a standalone premium statement if the same premium is already
+    # identified as the basis of the customer's actual application.
+    application_amounts = {
+        amount
+        for item in parts
+        for amount in re.findall(
+            r"([\d,]+원)\s*기준(?:으로)?\s*추납\s*(?:신청|접수)(?:\s*(?:요청|결정|함))?",
+            normalize_amounts(item),
+        )
+    }
+    parts = [
+        item
+        for item in parts
+        if not (
+            (
+                statement := re.fullmatch(
+                    r"(?:현재\s*)?월\s*보험료(?:는|가)?\s*([\d,]+원)(?:임|입니다)?[.。]?",
+                    normalize_amounts(item),
+                )
+            )
+            and statement[1] in application_amounts
+        )
+    ]
     if is_complaint:
         reason = informative(
             re.sub(

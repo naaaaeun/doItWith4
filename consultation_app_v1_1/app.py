@@ -48,14 +48,15 @@ from record_policy import (
     concise_action,
     history_line,
     retain_explicit_details,
+    review_record_numbers,
     visit_label,
 )
 
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.5.3"
-BUILD = "clova-sentence-turns-13"
+VERSION = "1.6.0"
+BUILD = "clova-review-1"
 
 
 @asynccontextmanager
@@ -170,7 +171,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.5.3-clova-r13" in html
+            and "?v=1.6.0-review-1" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -1070,6 +1071,8 @@ async def summary(body: SummaryRequest, request: Request):
         record["visit_status"], evidence["visit_status"], masked, body.visit_mode
     )
     warnings = [w for w in warnings if not w.startswith(FIELDS["visit_status"] + ":")]
+    if review_record_numbers(record, masked):
+        warnings.append("초안의 금액 또는 개월 수를 근거 발언에서 확인해 주세요.")
     line = history_line(record, is_complaint=body.is_complaint, hashtags=hashtags)
     return {
         "record": record,
