@@ -97,15 +97,7 @@
 - 본 서비스는 외부 AI API를 활용하므로, 개인정보 보호를 위해 가상의 상담 내용 또는 개인정보 수집·이용 및 외부 전송에 대한 동의를 받은 상담 내용만 이용해 주세요.
 - 무료 서버 이용으로 최초 접속 시 로딩 시간이 소요될 수 있습니다.
  
-## 아키텍처 및 배포
 
-* **클라이언트:** HTML, CSS, JavaScript 기반 웹 UI
-* **백엔드:** Python, FastAPI
-* **서버 / 호스팅:** Render (`onrender.com`)
-* **음성 녹음:** MediaRecorder API
-* **음성인식 및 화자 분리:** NAVER CLOVA Speech API
-* **AI 연동:** OpenAI GPT API (프롬프트 기반 상담이력 생성)
-* **보안:** 접근 코드 인증, API 사용량 제한 및 서버 환경변수를 통한 API 키 관리
 
 ## 시작하기
 
@@ -223,6 +215,15 @@ AI는 상담이력 작성을 보조하며, 최종 기록의 확인과 활용은 
 
 ---
 
+## 아키텍처 및 배포
+
+* **클라이언트:** HTML, CSS, JavaScript 기반 웹 UI
+* **백엔드:** Python, FastAPI
+* **서버 / 호스팅:** Render (`onrender.com`)
+* **음성 녹음:** MediaRecorder API
+* **음성인식 및 화자 분리:** NAVER CLOVA Speech API
+* **AI 연동:** OpenAI GPT API (프롬프트 기반 상담이력 생성)
+* **보안:** 접근 코드 인증, API 사용량 제한 및 서버 환경변수를 통한 API 키 관리
 <div align="center">
 
 ### 💙 상담과 기록을 잇다, 상담e음 💙
