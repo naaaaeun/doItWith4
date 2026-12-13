@@ -209,7 +209,7 @@ AI는 상담이력 작성을 보조하며, 최종 기록의 확인과 활용은 
 
 <div align="center">
 
-### 💙 상담과 기록을 잇다, 상담e음
+### 💙 상담과 기록을 잇다, 상담e음 💙
 
 상담과 기록을 잇다, 국민과의 소통을 잇다.
 
@@ -220,7 +220,5 @@ AI는 상담이력 작성을 보조하며, 최종 기록의 확인과 활용은 
 [![서비스 체험](https://img.shields.io/badge/서비스_체험-201B73?style=for-the-badge)](https://doitwith4.onrender.com/)
 [![시연 영상](https://img.shields.io/badge/시연_영상-F08300?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/9S_OCuL7B3I)
 [![MIT License](https://img.shields.io/badge/License-MIT-82AA27?style=for-the-badge)](./LICENSE)
-
-<sub>디자인은 <a href="https://www.nps.or.kr/pbcpgdnc/ci/getOHAG0010M0.do">국민연금공단 CI</a>의 색상과 곡선 모티프를 참고하였으며, 배너는 본 학생 프로젝트를 위한 독자 디자인입니다.</sub>
 
 </div>
