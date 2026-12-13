@@ -185,7 +185,7 @@ const sandbox = {
       ok: true,
       json: async () => ({
         version: '1.6.01',
-        build: 'clova-audio-shelf-2',
+        build: 'clova-audio-shelf-layout',
         assets_ready: true,
         auth_required: true,
         authenticated,

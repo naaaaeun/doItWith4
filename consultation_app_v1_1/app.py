@@ -56,7 +56,7 @@ ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.6.01"
-BUILD = "clova-audio-shelf-2"
+BUILD = "clova-audio-shelf-layout"
 
 
 @asynccontextmanager
@@ -171,7 +171,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.01-shelf-2" in html
+            and "?v=1.6.01-shelf-layout" in html
             and 'id="segmentList"' in html
         )
     except OSError:

@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.01 · clova-audio-shelf-2';
-const API_BUILD = 'clova-audio-shelf-2';
+const BUILD = '1.6.01 · clova-audio-shelf-layout';
+const API_BUILD = 'clova-audio-shelf-layout';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -205,15 +205,18 @@ function renderAudioShelf() {
     radio.onchange = () => {
       if (!radio.checked || entry === selectedAudio || busy || preparing || recorder) return;
       saveConsultation();
-      showConsultation(entry);
+      showConsultation(entry, false);
     };
-    label.append(radio, document.createTextNode(' ' + entry.label));
+    const title = document.createElement('span');
+    title.textContent = entry.label;
+    title.title = entry.label;
+    label.append(radio, title);
     row.append(label);
     shelf.append(row);
   }
 }
 
-function showConsultation(entry) {
+function showConsultation(entry, redrawShelf = true) {
   selectedAudio = entry;
   invalidate();
   clearDiagnostics();
@@ -241,7 +244,7 @@ function showConsultation(entry) {
   $('fileInfo').textContent = entry ? entry.label + ' · ' + (blob.size / 1024 / 1024).toFixed(1) + ' MB' : '녹음 없음';
   previewAudio();
   refreshOutput();
-  renderAudioShelf();
+  if (redrawShelf) renderAudioShelf();
   renderSegments();
 }
 
@@ -253,6 +256,7 @@ function addAudio(audio, extension = '', duration = '00:00') {
   };
   savedAudio.unshift(entry);
   showConsultation(entry);
+  $('audioShelf').scrollTop = 0;
 }
 
 function clearResult() {

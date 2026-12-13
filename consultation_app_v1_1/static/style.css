@@ -13,5 +13,20 @@
 .output-preview { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: .5rem; }
 #medianOption:not([hidden]) { display: block; margin-block: .5rem; }
 
-.saved-audio-row { padding: .4rem 0; }
+.audio-shelf { margin-top: .6rem; }
+.audio-shelf h2 { font-size: 14px; margin-bottom: .4rem; }
+#audioShelf {
+  --audio-row-height: 2rem;
+  max-height: calc(5 * var(--audio-row-height) + 2px);
+  overflow-y: auto;
+  border: 1px solid #dfe7e1;
+  border-radius: 7px;
+  padding-inline: .45rem;
+  font-size: 12px;
+  line-height: var(--audio-row-height);
+}
+.saved-audio-row label { display: flex; align-items: center; gap: .35rem; }
+.saved-audio-row input { flex-shrink: 0; margin: 0; accent-color: #18745d; }
+.saved-audio-row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.audio-shelf .actions { margin-top: .5rem; }
 .summary-actions { gap: .75rem; flex-wrap: wrap; align-items: center; }
