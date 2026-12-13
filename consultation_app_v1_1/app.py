@@ -44,6 +44,7 @@ from taxonomy import classification_schema, taxonomy_payload, validate_classific
 from security import JsonBodyLimitMiddleware
 import clova_speech
 from prompts import HISTORY_INSTRUCTION, HASHTAG_INSTRUCTION
+from outcome_validation import protect_critical_outcomes
 from record_policy import (
     append_grounded_facts,
     concise_action,
@@ -59,8 +60,8 @@ from record_policy import (
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.6.05"
-BUILD = "summary-outcome-guard"
+VERSION = "1.6.06"
+BUILD = "critical-claim-validation"
 
 
 @asynccontextmanager
@@ -175,7 +176,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.05-summary-outcome" in html
+            and "?v=1.6.06-critical-claims" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -1141,6 +1142,7 @@ async def summary(body: SummaryRequest, request: Request):
     retain_explicit_details(record, evidence, sources)
     warnings.extend(fix_outcome_claims(record, evidence, sources))
     recover_outcome_details(record, evidence, sources)
+    warnings.extend(protect_critical_outcomes(record, evidence, sources))
     uncertainty = omit_routine(record["uncertainties"], uncertainties=True)
     record["uncertainties"] = uncertainty or "추가 확인사항 언급 없음"
     record = {

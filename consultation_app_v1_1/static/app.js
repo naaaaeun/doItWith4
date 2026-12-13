@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.05 · summary-outcome-guard';
-const API_BUILD = 'summary-outcome-guard';
+const BUILD = '1.6.06 · critical-claim-validation';
+const API_BUILD = 'critical-claim-validation';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -73,7 +73,7 @@ async function refreshStatus() {
     $('devUpload').hidden = !devUploadEnabled;
     if (!devUploadEnabled) $('devUpload').open = false;
     termRules = s.term_rules || termRules;
-    serverCompatible = s.version === '1.6.05' && s.build === API_BUILD && s.assets_ready === true;
+    serverCompatible = s.version === '1.6.06' && s.build === API_BUILD && s.assets_ready === true;
     const alert = $('versionAlert');
     alert.hidden = serverCompatible;
     alert.textContent = serverCompatible ? '' : `배포 확인 필요 · 화면 ${BUILD} / 서버 ${s.version} (${s.build||'이전 빌드'}). app.py와 static 폴더 전체를 같은 앱 경로에 올린 뒤 다시 배포하세요.`;
