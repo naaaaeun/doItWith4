@@ -55,8 +55,8 @@ from record_policy import (
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.6.0"
-BUILD = "clova-review-1"
+VERSION = "1.6.01"
+BUILD = "clova-audio-shelf-2"
 
 
 @asynccontextmanager
@@ -171,7 +171,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.0-review-1" in html
+            and "?v=1.6.01-shelf-2" in html
             and 'id="segmentList"' in html
         )
     except OSError:

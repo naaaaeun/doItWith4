@@ -184,8 +184,8 @@ const sandbox = {
     if (url === '/api/status') return {
       ok: true,
       json: async () => ({
-        version: '1.6.0',
-        build: 'clova-review-1',
+        version: '1.6.01',
+        build: 'clova-audio-shelf-2',
         assets_ready: true,
         auth_required: true,
         authenticated,
@@ -265,10 +265,14 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal(lastConstraints.audio.echoCancellation, false);
   assert.equal(lastConstraints.audio.noiseSuppression, false);
   assert.equal(lastMediaOptions.audioBitsPerSecond, 64000);
-  assert.equal($('complaint').disabled, false);
+  assert.equal($('complaint').disabled, true);
   $('stop').click();
   assert.equal($('audioPreview').hidden, false);
   assert.equal(audioOptions, null);
+  assert.equal($('audioShelf').querySelectorAll('input').length, 1);
+  assert.equal($('audioShelf').querySelectorAll('input')[0].checked, true);
+  $('complaint').checked = true;
+  $('complaint').onchange();
   await $('transcribe').click();
   assert.equal('X-Consultation-Category' in audioOptions.headers, false);
   assert.equal($('speakers').querySelectorAll('input').length, 7);
@@ -292,7 +296,10 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   const side = $('speakers').querySelectorAll('input').find(x => x.value === '화자 4');
   side.checked = false;
   side.onchange();
+  $('medianConfirmed').checked = true;
+  $('medianConfirmed').onchange();
   await $('summarize').click();
+  assert.match($('output').value, /중위수 기준으로 가입 처리/);
   assert.match(summaryPayload.transcript, /주 상담 안내/);
   assert.match(summaryPayload.transcript, /화자 미분류: 분류되지 않았지만 남겨야 할 발언/);
   assert.doesNotMatch(summaryPayload.transcript, /잘못 묶인|옆자리 4/);
@@ -366,7 +373,7 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal(audioOptions.headers['X-Audio-Extension'], '.wav');
   $('output').value = '임의가입 처리 / 96,230원 / 119개월';
   $('output').oninput();
-  assert.equal($('medianOption').hidden, false);
+  assert.equal($('medianConfirmed').hidden, false);
   assert.equal($('outputPreview').querySelectorAll('strong').length, 2);
   $('medianConfirmed').checked = true;
   $('medianConfirmed').onchange();
@@ -374,6 +381,22 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   $('medianConfirmed').checked = false;
   $('medianConfirmed').onchange();
   assert.match($('output').value, /^임의가입 처리/);
+  const priorAudio = audioOptions.body;
+  const secondFile = new Blob(['second'], {type: 'audio/mp4'});
+  secondFile.name = 'second.m4a';
+  $('devAudio').files = [secondFile];
+  $('devAudio').onchange();
+  const choices = $('audioShelf').querySelectorAll('input');
+  assert.equal(choices.length, 2);
+  assert.equal(choices[0].checked, true);
+  assert.equal(choices[1].checked, false);
+  choices[1].checked = true;
+  choices[1].onchange();
+  assert.match($('output').value, /^임의가입 처리/);
+  await $('transcribe').click();
+  assert.equal(audioOptions.body, priorAudio);
+  $('reset').click();
+  assert.equal($('audioShelf').querySelectorAll('input').length, 0);
   console.log('PASS: login toast, removed controls, 7 speakers, individual exclusion, summary payload, segment replay, pending deletion, 15-minute cap, removed category control, complaint flag, source-backed hashtag selection');
 })().catch(e => {
   console.error(e);

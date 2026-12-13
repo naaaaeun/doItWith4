@@ -224,8 +224,14 @@ MONEY = re.compile(
 MONTHS = re.compile(r"(?<![\d,.])\d+\s*개월")
 
 
-def normalize_amounts(text):
+def normalize_amounts(text, *, preserve_approximate=False):
     def format_amount(match):
+        if (
+            preserve_approximate
+            and match[1]
+            and re.search(r"약\s*$", text[: match.start()])
+        ):
+            return match[0]
         if match[3]:
             amount = int(match[3].replace(",", ""))
         else:
@@ -251,7 +257,7 @@ def review_record_numbers(record, transcript):
     source = normalize_amounts(transcript)
     flagged = False
     for key in ("action", "request", "follow_up"):
-        value = normalize_amounts(record[key])
+        value = normalize_amounts(record[key], preserve_approximate=True)
         for pattern in (MONEY, MONTHS):
             supported = {
                 re.sub(r"\s+", "", match[0]) for match in pattern.finditer(source)
@@ -259,7 +265,7 @@ def review_record_numbers(record, transcript):
 
             def verify(match):
                 nonlocal flagged
-                if re.sub(r"\s+", "", match[0]) in supported:
+                if re.sub(r"\s+", "", normalize_amounts(match[0])) in supported:
                     return match[0]
                 flagged = True
                 return "[금액 확인 필요]" if pattern is MONEY else "[개월 수 확인 필요]"

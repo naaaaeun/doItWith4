@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.0 · clova-review-1';
-const API_BUILD = 'clova-review-1';
+const BUILD = '1.6.01 · clova-audio-shelf-2';
+const API_BUILD = 'clova-audio-shelf-2';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -67,7 +67,7 @@ async function refreshStatus() {
     $('devUpload').hidden = !devUploadEnabled;
     if (!devUploadEnabled) $('devUpload').open = false;
     termRules = s.term_rules || termRules;
-    serverCompatible = s.version === '1.6.0' && s.build === API_BUILD && s.assets_ready === true;
+    serverCompatible = s.version === '1.6.01' && s.build === API_BUILD && s.assets_ready === true;
     const alert = $('versionAlert');
     alert.hidden = serverCompatible;
     alert.textContent = serverCompatible ? '' : `배포 확인 필요 · 화면 ${BUILD} / 서버 ${s.version} (${s.build||'이전 빌드'}). app.py와 static 폴더 전체를 같은 앱 경로에 올린 뒤 다시 배포하세요.`;
@@ -136,31 +136,124 @@ const medianPrefix = '중위수 기준으로 ';
 let medianPosition = null;
 
 function refreshOutput() {
-  const value = $('output').value;
-  renderHighlights($('outputPreview'), value,
-    /\[(?:금액|개월 수) 확인 필요\]|\d[\d,]*\s*(?:만\s*)?원|\d+\s*개월|(?:다음|이번)\s*달\s*말일|\d{4}년\s*\d+월\s*\d+일|\d+월\s*(?:\d+일|말일)/g,
+  renderHighlights($('outputPreview'), $('output').value,
+    /\[(?:금액|개월 수) 확인 필요\]|(?:약\s*)?\d[\d,]*\s*(?:만\s*(?:[\d,]+\s*)?)?원|\d+\s*개월|(?:다음|이번)\s*달\s*말일|\d{4}년\s*\d+월\s*\d+일|\d+월\s*(?:\d+일|말일)/g,
     'strong');
-  const marked = medianPosition !== null && value.startsWith(medianPrefix, medianPosition);
-  $('medianConfirmed').checked = marked;
-  $('medianOption').hidden = !marked && !enrollment.test(value);
-
 }
 
 $('output').oninput = refreshOutput;
-$('medianConfirmed').onchange = () => {
+function applyMedian() {
   const output = $('output');
-  if ($('medianConfirmed').checked) {
-    const match = enrollment.exec(output.value);
+  if (!output.value.trim()) return;
+  if ($('medianConfirmed').checked && medianPosition === null) {
+    const bodyEnd = output.value.indexOf('\n\n');
+    const boundary = bodyEnd < 0 ? output.value.length : bodyEnd;
+    const match = enrollment.exec(output.value.slice(0, boundary));
     if (match) {
-      medianPosition = match.index;
-      output.value = output.value.slice(0, medianPosition) + medianPrefix + output.value.slice(medianPosition);
+      medianPosition = {index: match.index, text: medianPrefix};
+    } else if (!output.value.includes(medianPrefix + '가입 처리')) {
+      medianPosition = {index: boundary, text: ' / ' + medianPrefix + '가입 처리'};
     }
-  } else if (medianPosition !== null && output.value.startsWith(medianPrefix, medianPosition)) {
-    output.value = output.value.slice(0, medianPosition) + output.value.slice(medianPosition + medianPrefix.length);
+    if (medianPosition) {
+      const {index, text} = medianPosition;
+      output.value = output.value.slice(0, index) + text + output.value.slice(index);
+    }
+  } else if (!$('medianConfirmed').checked && medianPosition) {
+    const {index, text} = medianPosition;
+    const at = output.value.startsWith(text, index) ? index : output.value.indexOf(text);
+    if (at >= 0) output.value = output.value.slice(0, at) + output.value.slice(at + text.length);
     medianPosition = null;
   }
   refreshOutput();
-};
+}
+$('medianConfirmed').onchange = applyMedian;
+
+const savedAudio = [];
+let selectedAudio = null;
+let audioSequence = 0;
+const savedFields = ['complaint', 'medianConfirmed'];
+
+function saveConsultation() {
+  if (!selectedAudio) return;
+  selectedAudio.result = {
+    segments, record, medianPosition,
+    output: $('output').value,
+    quality: $('qualityReport').textContent,
+    raw: $('rawResponse').value,
+    rawHidden: $('rawBox').hidden,
+    evidence: Array.from($('evidence').children, item => item.textContent),
+    options: savedFields.map(id => $(id).checked)
+  };
+}
+
+function renderAudioShelf() {
+  const shelf = $('audioShelf');
+  shelf.replaceChildren();
+  if (!savedAudio.length) {
+    shelf.textContent = '보관된 상담 없음';
+    return;
+  }
+  shelf.textContent = '';
+  for (const entry of savedAudio) {
+    const row = document.createElement('div');
+    row.className = 'saved-audio-row';
+    const label = document.createElement('label');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'saved-consultation';
+    radio.checked = entry === selectedAudio;
+    radio.onchange = () => {
+      if (!radio.checked || entry === selectedAudio || busy || preparing || recorder) return;
+      saveConsultation();
+      showConsultation(entry);
+    };
+    label.append(radio, document.createTextNode(' ' + entry.label));
+    row.append(label);
+    shelf.append(row);
+  }
+}
+
+function showConsultation(entry) {
+  selectedAudio = entry;
+  invalidate();
+  clearDiagnostics();
+  blob = entry?.audio ?? null;
+  uploadedExtension = entry?.extension ?? '';
+  segments = entry?.result?.segments ?? [];
+  const restored = entry?.result;
+  for (const [index, id] of savedFields.entries()) $(id).checked = restored?.options[index] ?? false;
+  if (restored) {
+    record = restored.record;
+    medianPosition = restored.medianPosition;
+    $('output').value = restored.output;
+    $('copy').disabled = !restored.output.trim();
+    $('qualityReport').textContent = restored.quality;
+    $('rawResponse').value = restored.raw;
+    $('rawBox').hidden = restored.rawHidden;
+    for (const quote of restored.evidence) {
+      const p = document.createElement('p');
+      p.textContent = quote;
+      $('evidence').append(p);
+    }
+  }
+  $('timer').textContent = entry ? entry.duration : '00:00';
+  $('recordState').textContent = entry ? '음원 선택 완료' : '녹음 준비';
+  $('fileInfo').textContent = entry ? entry.label + ' · ' + (blob.size / 1024 / 1024).toFixed(1) + ' MB' : '녹음 없음';
+  previewAudio();
+  refreshOutput();
+  renderAudioShelf();
+  renderSegments();
+}
+
+function addAudio(audio, extension = '', duration = '00:00') {
+  const time = new Date().toLocaleTimeString('ko-KR');
+  const entry = {
+    audio, extension, duration,
+    label: (extension ? '개발자 음원' : '상담 녹음') + ' ' + (++audioSequence) + ' · ' + time
+  };
+  savedAudio.unshift(entry);
+  showConsultation(entry);
+}
 
 function clearResult() {
   record = null;
@@ -191,7 +284,9 @@ function updateButtons() {
   $('devAudio').disabled = blocked || locked || recording || !devUploadEnabled;
   $('summarize').disabled = blocked || locked || recording || !$('transcript').value.trim();
   $('clearAudio').disabled = !(blob || recording || locked || segments.length || record);
-  $('complaint').disabled = locked;
+  $('complaint').disabled = locked || recording;
+  $('medianConfirmed').disabled = locked || recording;
+  $('audioShelf').querySelectorAll('input').forEach(x => x.disabled = locked || recording);
   for (const id of ['micDevice', 'refreshMics', 'flaggedOnly', 'terms', 'selectedOnly', 'mask', 'selectAll', 'selectNone', 'pasteTranscript', 'loadTranscript']) $(id).disabled = locked || recording;
   $('speakers').querySelectorAll('input').forEach(x => x.disabled = locked || recording);
   $('segmentList').querySelectorAll('input').forEach(x => x.disabled = locked || recording);
@@ -252,13 +347,17 @@ function clearSession(all = false) {
   controller = null;
   busy = false;
   preparing = false;
+  if (all) savedAudio.length = 0;
+  else saveConsultation();
+  selectedAudio = null;
   releaseAudio();
+  renderAudioShelf();
   segments = [];
   $('pasteTranscript').value = '';
   clearDiagnostics();
   $('selectedOnly').checked = true;
   $('flaggedOnly').checked = false;
-  $('complaint').checked = false;
+  for (const id of savedFields) $(id).checked = false;
   invalidate();
   renderSegments();
   if (all) {
@@ -518,7 +617,12 @@ $('selectNone').onclick = () => {
   renderSegments();
 };
 $('terms').oninput = invalidate;
-$('clearAudio').onclick = () => clearSession(false);
+$('clearAudio').onclick = () => {
+  if (selectedAudio) savedAudio.splice(savedAudio.indexOf(selectedAudio), 1);
+  selectedAudio = null;
+  clearSession(false);
+  if (savedAudio.length) showConsultation(savedAudio[0]);
+};
 $('reset').onclick = () => clearSession(true);
 $('start').onclick = async () => {
   if (busy || preparing || recorder) return;
@@ -545,12 +649,12 @@ $('start').onclick = async () => {
       next.getTracks().forEach(t => t.stop());
       return;
     }
-    const priorConsultation = segments.length || blob || record;
+    saveConsultation();
+    selectedAudio = null;
     releaseAudio();
-    if (priorConsultation) {
-          $('complaint').checked = false;
-    }
-      $('pasteTranscript').value = '';
+    renderAudioShelf();
+    for (const id of savedFields) $(id).checked = false;
+    $('pasteTranscript').value = '';
     stream = next;
     segments = [];
     clearDiagnostics();
@@ -580,21 +684,16 @@ $('start').onclick = async () => {
       recorder.onstop = null;
       recorder.onerror = null;
       recorder = null;
-      blob = new Blob(chunks, {
-        type
-      });
-      chunks = [];
-      stopMeter();
-      stream?.getTracks().forEach(t => t.stop());
-      stream = null;
-      clearInterval(tick);
-      $('pulse').classList.remove('recording');
-      $('recordState').textContent = '녹음 완료';
-      $('fileInfo').textContent = `브라우저 녹음 · ${(blob.size/1024/1024).toFixed(1)} MB`;
-      previewAudio();
+      const audioFile = new Blob(chunks, {type});
+      const duration = clock(Math.floor((Date.now() - started) / 1000));
+      releaseAudio();
       updateButtons();
-      if (blob.size > 20 * 1024 * 1024) return say('녹음이 20MB를 초과했습니다. 더 짧게 녹음하세요.', true);
-      say('녹음이 완료되었습니다. 개인정보 설정을 확인한 뒤 분석 시작을 누르세요.');
+      if (!audioFile.size || audioFile.size > 20 * 1024 * 1024) {
+        showConsultation(savedAudio[0]);
+        return say('비어 있거나 20MB를 초과한 녹음은 보관할 수 없습니다.', true);
+      }
+      addAudio(audioFile, '', duration);
+      say('상담을 보관했습니다. 확인 후 분석 시작을 누르세요.');
     };
     recorder.onerror = () => {
       releaseAudio();
@@ -691,13 +790,9 @@ $('devAudio').onchange = () => {
     $('devAudio').value = '';
     return say('지원 음원 형식 및 20MB 제한을 확인하세요.', true);
   }
-  clearSession(false);
-  blob = file;
-  uploadedExtension = ext;
-  $('fileInfo').textContent = '개발자 테스트 음원 · ' + (file.size/1024/1024).toFixed(1) + ' MB';
-  $('recordState').textContent = '음원 선택 완료';
-  previewAudio();
-  updateButtons();
+  saveConsultation();
+  $('devAudio').value = '';
+  addAudio(file, ext);
   say('개인정보 설정과 외부 전송 동의를 확인한 뒤 분석 시작을 누르세요.');
 };
 
@@ -747,7 +842,7 @@ $('summarize').onclick = async () => {
       record = data.record;
     $('output').value = data.line;
     medianPosition = null;
-    refreshOutput();
+    applyMedian();
     $('evidence').replaceChildren();
     const quotes = [...new Set(Object.values(data.evidence || {}).flat())];
     for (const quote of quotes) {

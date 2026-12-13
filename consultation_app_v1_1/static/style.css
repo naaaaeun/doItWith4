@@ -12,3 +12,6 @@
 .term-corrected { color: #254974; font-weight: 600; }
 .output-preview { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: .5rem; }
 #medianOption:not([hidden]) { display: block; margin-block: .5rem; }
+
+.saved-audio-row { padding: .4rem 0; }
+.summary-actions { gap: .75rem; flex-wrap: wrap; align-items: center; }

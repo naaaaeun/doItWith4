@@ -226,8 +226,8 @@ class EvidenceSourceTests(unittest.TestCase):
 
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
-        self.assertEqual(data["version"], "1.6.0")
-        self.assertEqual(data["build"], "clova-review-1")
+        self.assertEqual(data["version"], "1.6.01")
+        self.assertEqual(data["build"], "clova-audio-shelf-2")
         self.assertTrue(data["assets_ready"])
 
 
@@ -242,3 +242,14 @@ class NumericReviewTests(unittest.TestCase):
         }
         self.assertTrue(review_record_numbers(record, "월 보험료 96,230원, 119개월"))
         self.assertEqual(record["action"], "월 보험료 96,230원, [개월 수 확인 필요]")
+
+    def test_approximate_manwon_remains_in_spoken_units(self):
+        from record_policy import review_record_numbers
+
+        record = {
+            "request": "",
+            "action": "약 1,145만 원 / 9만 6230원",
+            "follow_up": "",
+        }
+        self.assertFalse(review_record_numbers(record, "약 1145만 원, 96,230원"))
+        self.assertEqual(record["action"], "약 1,145만 원 / 96,230원")
