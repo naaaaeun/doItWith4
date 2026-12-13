@@ -23,8 +23,34 @@
 ---
 
 # doItWith4
-# 사랑해조
-김재윤 김혜연 이나은 이용미 
+## 팀 소개
+
+**사랑해조 (4조)** · 한양대학교 생성형 AI 개발
+
+<div align="center">
+
+<table>
+  <tr>
+    <td align="center" width="25%"><img src="./jaeyoon_avatar.png" width="150" alt="김재윤 캐릭터"></td>
+    <td align="center" width="25%"><img src="./hyeyeon_avatar.png" width="150" alt="김혜연 캐릭터"></td>
+    <td align="center" width="25%"><img src="./naeun_avatar.png" width="150" alt="이나은 캐릭터"></td>
+    <td align="center" width="25%"><img src="./yongmi_avatar.png" width="150" alt="이용미 캐릭터"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>김재윤</strong></td>
+    <td align="center"><strong>김혜연</strong></td>
+    <td align="center"><strong>이나은</strong></td>
+    <td align="center"><strong>이용미</strong></td>
+  </tr>
+</table>
+
+<!-- 팀원별 담당 역할은 확인 후 추가할 수 있습니다. -->
+
+</div>
+
+---
+
+<div align="center">
 
 # 상담e음 - “상담과 기록을 잇다, 국민과의 소통을 잇다. 상담이음”
 상담직원은 민원 상담 건마다 상담이력을 수기로 등록해야 하는 번거로움이 존재한다.
@@ -174,35 +200,6 @@ AI는 상담이력 작성을 보조하며, 최종 기록의 확인과 활용은 
 | 일관된 상담기록 작성 지원 | 다양한 상담 유형 및 소음 환경에서 추가 테스트 |
 
 위 효과는 개발 목표이며, 정량적인 업무 개선 성과로 검증된 수치는 아닙니다.
-
-## 팀 소개
-
-**사랑해조 (4조)** · 한양대학교 생성형 AI 개발
-
-<div align="center">
-
-<table>
-  <tr>
-    <td align="center" width="25%"><img src="./jaeyoon_avatar.png" width="150" alt="김재윤 캐릭터"></td>
-    <td align="center" width="25%"><img src="./hyeyeon_avatar.png" width="150" alt="김혜연 캐릭터"></td>
-    <td align="center" width="25%"><img src="./naeun_avatar.png" width="150" alt="이나은 캐릭터"></td>
-    <td align="center" width="25%"><img src="./yongmi_avatar.png" width="150" alt="이용미 캐릭터"></td>
-  </tr>
-  <tr>
-    <td align="center"><strong>김재윤</strong></td>
-    <td align="center"><strong>김혜연</strong></td>
-    <td align="center"><strong>이나은</strong></td>
-    <td align="center"><strong>이용미</strong></td>
-  </tr>
-</table>
-
-<!-- 팀원별 담당 역할은 확인 후 추가할 수 있습니다. -->
-
-</div>
-
----
-
-<div align="center">
 
 **상담과 기록을 잇다, 상담e음**
 
