@@ -56,13 +56,11 @@
 ---
 ---
 
-## 홍보 영상
+**상담직원의 현실적인 고민에서 시작된 상담e음**
 
 <div align="center">
 
 [<img src="https://img.youtube.com/vi/kdBMFgR0ioA/hqdefault.jpg" width="450" alt="상담e음 숏폼 홍보 영상">](https://youtube.com/shorts/kdBMFgR0ioA)
-
-**상담직원의 현실적인 고민에서 시작된 상담e음**
 
 [▶ 숏폼 홍보 영상 시청하기](https://youtube.com/shorts/kdBMFgR0ioA)
 
