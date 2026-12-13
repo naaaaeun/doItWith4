@@ -54,7 +54,22 @@
 </div>
 
 ---
-🤔 [숏폼 영상](https://youtube.com/shorts/kdBMFgR0ioA)
+---
+
+## 홍보 영상
+
+<div align="center">
+
+[<img src="https://img.youtube.com/vi/kdBMFgR0ioA/hqdefault.jpg" width="450" alt="상담e음 숏폼 홍보 영상">](https://youtube.com/shorts/kdBMFgR0ioA)
+
+**상담직원의 현실적인 고민에서 시작된 상담e음**
+
+[▶ 숏폼 홍보 영상 시청하기](https://youtube.com/shorts/kdBMFgR0ioA)
+
+</div>
+
+---
+
 # 상담e음 - “상담과 기록을 잇다, 국민과의 소통을 잇다. 상담이음”
 상담직원은 민원 상담 건마다 상담이력을 수기로 등록해야 하는 번거로움이 존재한다.
 내방민원이 집중될 경우 신속한 민원 응대 과정에서 상담이력 등록이 누락되거나,  
