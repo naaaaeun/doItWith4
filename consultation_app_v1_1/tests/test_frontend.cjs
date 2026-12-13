@@ -186,8 +186,8 @@ const sandbox = {
     if (url === '/api/status') return {
       ok: true,
       json: async () => ({
-        version: '1.6.04',
-        build: 'summary-fact-grounding',
+        version: '1.6.05',
+        build: 'summary-outcome-guard',
         assets_ready: true,
         auth_required: true,
         authenticated,

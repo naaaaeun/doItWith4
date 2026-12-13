@@ -397,6 +397,198 @@ def review_record_grounding(record, evidence):
     return sorted(warnings)
 
 
+def fix_outcome_claims(record, evidence, sources):
+    """Keep comparisons, intended actions and reported problems in their own scope."""
+    warnings = set()
+    source_lines = list(sources.values())
+    comparison_amounts, ordinary_amounts = set(), set()
+    for source in source_lines:
+        for part in re.split(r"(?<=[.!?。])\s+", normalize_amounts(source)):
+            amounts = {match[0] for match in MONEY.finditer(part)}
+            if re.search(r"비교\s*견적|두\s*배.*(?:가정|이면)|인상할\s*경우", part):
+                comparison_amounts.update(amounts)
+            else:
+                ordinary_amounts.update(amounts)
+    comparison_only = comparison_amounts - ordinary_amounts
+    intended_months = {
+        match[1]: source
+        for source in source_lines
+        if (
+            match := re.search(
+                r"이번(?:에)?\s*(?:납부하실|납부할)\s*(?:건|기간은|분은)\s*(\d{1,3})\s*개월",
+                source,
+            )
+        )
+    }
+    for key in ("request", "action", "follow_up", "uncertainties"):
+        kept = []
+        for clause in record[key].splitlines():
+            if (
+                re.search(r"추납|예상\s*연금|보험료|총액", clause)
+                and not re.search(r"비교|가정|경우|이면|한다면|했을\s*때", clause)
+                and any(
+                    m[0] in comparison_only
+                    for m in MONEY.finditer(normalize_amounts(clause))
+                )
+            ):
+                warnings.add("비교 견적에만 나온 금액을 확정 조건에서 제외했습니다.")
+                continue
+            pending = re.search(r"(\d{1,3})\s*개월(?:분)?\s*미납\s*처리", clause)
+            if (
+                pending
+                and pending[1] in intended_months
+                and re.search(r"결정|선택|하기로", clause)
+            ):
+                warnings.add("납부할 기간을 미납 결정으로 적은 표현을 바로잡았습니다.")
+                kept.append(f"이번에 {pending[1]}개월분 납부 예정")
+                source = intended_months[pending[1]]
+                if source not in evidence[key]:
+                    evidence[key].append(source)
+                continue
+            if (
+                key == "action"
+                and "complaint_reason" in record
+                and re.search(
+                    r"정정\s*처리\s*예정일|변경\s*요청이\s*접수됨|기존\s*계좌에서\s*출금\s*중",
+                    clause,
+                )
+                and not any(clause.rstrip(". ") in source for source in source_lines)
+            ):
+                warnings.add("불만 진술에서 추정한 실제 처리 상태를 제외했습니다.")
+                continue
+            kept.append(clause)
+        record[key] = "\n".join(kept)
+    if "complaint_reason" in record:
+        for source in source_lines:
+            reason = re.search(
+                r"불만(?:을)?\s*접수해\s*주세요[.。]\s*(.+?)(?:\s*때문에\s*불편합니다)[.。]?$",
+                source,
+            )
+            if reason and re.search(
+                r"들었|안내받|연락을\s*받|기한을\s*넘|금액이\s*달", reason[1]
+            ):
+                record["complaint_reason"] = "민원인 진술 — " + reason[1].strip()
+                evidence["complaint_reason"] = [source]
+                break
+    return sorted(warnings)
+
+
+OUTCOME_NOTICES = (
+    (
+        r"납부\s*방식은?[^.!?]{0,25}(?:다음에|추후)\s*정",
+        "납부 방식 추후 결정",
+        (r"납부\s*방식", r"미정|추후|다음"),
+    ),
+    (
+        r"분할(?:\s*시|할\s*때|납부하면)\s*이자가?\s*(?:붙|발생)",
+        "분할납부 시 이자 발생 안내",
+        (r"분할", r"이자"),
+    ),
+    (
+        r"나머지(?:는)?[^.!?]{0,25}납부하지\s*않",
+        "나머지 미납분은 이번에 납부하지 않기로 함",
+        (r"나머지|만\s*납부", r"않|미납|만\s*납부"),
+    ),
+    (
+        r"(?:오늘\s*)?정정\s*처리는?\s*(?:아직\s*)?안\s*했",
+        "당일 정정 처리 없음",
+        (r"정정", r"미처리|안\s*했|처리\s*없"),
+    ),
+    (
+        r"오늘\s*처리된\s*신청은\s*없",
+        "당일 신청 처리 없음",
+        (r"접수|신청", r"미접수|않|(?:처리|접수)\s*없|없었|없다|없습"),
+    ),
+    (
+        r"신청서\s*제출이나\s*접수는\s*없",
+        "신청서 제출·접수 없음",
+        (r"접수|신청", r"미접수|않|없었|없다|없습"),
+    ),
+    (
+        r"오늘은?\s*신청(?:\s*접수)?(?:는|은)\s*없",
+        "당일 신청 없음",
+        (r"신청", r"미신청|않|없었|없다|없습"),
+    ),
+    (
+        r"(?:두\s*배|인상)(?:로)?\s*올리지\s*않",
+        "보험료 인상 미선택",
+        (r"인상|두\s*배", r"않|미선택|미희망"),
+    ),
+)
+
+
+def recover_outcome_details(record, evidence, sources):
+    """Recover explicit statuses and follow-up duties without inferring decisions."""
+    recovered = []
+
+    def add(text, markers, source):
+        existing = (
+            " ".join(record.values()) + " " + " ".join(item[0] for item in recovered)
+        )
+        if not all(re.search(marker, existing) for marker in markers):
+            recovered.append((text, source))
+
+    for source in sources.values():
+        speech = re.sub(r"^[^:：]{1,40}[:：]\s*", "", source)
+        for pattern, text, markers in OUTCOME_NOTICES:
+            if re.search(pattern, speech):
+                add(text, markers, source)
+        if re.search(r"신청\s*접수나\s*납부는\s*없", speech):
+            add("당일 신청 접수·납부 없음", (r"접수", r"납부", r"없|미접수"), source)
+        if match := re.search(
+            r"첫\s*납부\s*기한(?:은|이)?\s*(" + RELATIVE_DATE.pattern + r")",
+            speech,
+        ):
+            due = match[1]
+            add(f"첫 납부 기한 {due}", (r"첫\s*납부", re.escape(due)), source)
+        if match := re.search(
+            r"((?:혼인관계증명서(?:\s*상세)?|제적등본|가입내역 확인 자료|타 기관 확인서|위임장|대리 확인 서류))"
+            r"(?:가|의)?\s*(?:확인이\s*필요|가?\s*없어서|가?\s*필요)",
+            speech,
+        ):
+            document = match[1]
+            add(f"{document} 준비 안내", (re.escape(document),), source)
+        if match := re.search(
+            r"(휴직|폐업|퇴사|소득\s*중단)\s*이후[^.!?]{0,65}납부\s*예외\s*(?:를\s*)?문의",
+            speech,
+        ):
+            add(
+                f"{match[1]} 후 납부예외 문의",
+                (re.escape(match[1]) + r"\s*(?:후|이후)",),
+                source,
+            )
+        if match := re.search(
+            r"(고지서|결정\s*통지서|납부내역\s*화면|접수\s*결과)(?:를|을)?\s*확인해야",
+            speech,
+        ):
+            add(f"{match[1]} 확인 필요", (re.escape(match[1]),), source)
+        if match := re.search(
+            r"((?:\d{1,2}\s*월\s*\d{1,2}\s*일|다음\s*달\s*말일))에\s*"
+            r"(직원이|민원인이)\s*([^.!?]{4,65}?)(?:하기로 했습니다)",
+            speech,
+        ):
+            date, actor, task = match.groups()
+            add(
+                f"{date} {actor} {task} 예정",
+                (re.escape(actor), re.escape(date), re.escape(task)),
+                source,
+            )
+    for text, source in recovered:
+        existing = record["action"]
+        record["action"] = "\n".join(
+            part
+            for part in (
+                existing
+                if existing not in ("확인 필요", "주요 안내 내용 확인 필요")
+                else "",
+                text,
+            )
+            if part
+        )
+        if source not in evidence["action"]:
+            evidence["action"].append(source)
+
+
 def append_grounded_facts(record, evidence, facts, sources):
     """Keep independently extracted facts with verbatim supporting excerpts."""
     if not isinstance(facts, list):

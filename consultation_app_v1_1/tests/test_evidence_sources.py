@@ -226,8 +226,8 @@ class EvidenceSourceTests(unittest.TestCase):
 
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
-        self.assertEqual(data["version"], "1.6.04")
-        self.assertEqual(data["build"], "summary-fact-grounding")
+        self.assertEqual(data["version"], "1.6.05")
+        self.assertEqual(data["build"], "summary-outcome-guard")
         self.assertTrue(data["assets_ready"])
 
 
@@ -323,3 +323,59 @@ class SummaryGroundingRegressionTests(unittest.TestCase):
         append_grounded_facts(record, evidence, facts, {"S1": source})
         self.assertEqual(record["action"], "납부 안내\n월 보험료 96,230원")
         self.assertEqual(evidence["action"], [source])
+
+
+class OutcomeGuardTests(unittest.TestCase):
+    @staticmethod
+    def outcome_record(action, complaint=None):
+        record = {"request": "", "action": action, "follow_up": "", "uncertainties": ""}
+        if complaint is not None:
+            record["complaint_reason"] = complaint
+        return record, {key: [] for key in record}
+
+    def test_comparison_amount_is_not_a_final_amount(self):
+        from record_policy import fix_outcome_claims
+
+        source = source_rows(
+            "직원: 월 190,000원이면 예상연금이 80만 원인 비교 견적입니다. 현재 월 보험료는 95,000원입니다.\n"
+            "고객: 두 배로 올리지 않을게요. 현재 보험료로 추납하고 싶어요."
+        )
+        record, evidence = self.outcome_record(
+            "월 보험료 95,000원으로 신청\n추납 시 예상연금은 800,000원"
+        )
+        self.assertTrue(fix_outcome_claims(record, evidence, source))
+        self.assertEqual(record["action"], "월 보험료 95,000원으로 신청")
+
+    def test_payment_intent_cannot_turn_into_nonpayment_decision(self):
+        from record_policy import fix_outcome_claims, recover_outcome_details
+
+        source = source_rows(
+            "직원: 미납 내역은 7개월분이고 그중 이번에 납부하실 건 2개월분입니다.\n"
+            "고객: 나머지는 아직 납부하지 않겠습니다."
+        )
+        record, evidence = self.outcome_record(
+            "2개월분 미납 처리로 결정\n미납 내역 7개월분"
+        )
+        self.assertTrue(fix_outcome_claims(record, evidence, source))
+        recover_outcome_details(record, evidence, source)
+        self.assertIn("이번에 2개월분 납부 예정", record["action"])
+        self.assertIn("미납 내역 7개월분", record["action"])
+        self.assertIn("나머지 미납분은 이번에 납부하지 않기로 함", record["action"])
+
+    def test_complaint_keeps_claim_attributed_without_promising_correction(self):
+        from record_policy import fix_outcome_claims, recover_outcome_details
+
+        source = source_rows(
+            "고객: 자동이체 불만을 접수해 주세요. 이미 변경했다고 들었는데 기존 계좌에서 출금 때문에 불편합니다.\n"
+            "직원: 오늘 정정 처리는 아직 안 했고 다음 주까지 확인하겠습니다."
+        )
+        record, evidence = self.outcome_record(
+            "정정 처리 예정일 안내됨\n기존 계좌에서 출금 중",
+            "자동이체 변경이 완료되지 않았음",
+        )
+        self.assertTrue(fix_outcome_claims(record, evidence, source))
+        recover_outcome_details(record, evidence, source)
+        self.assertEqual(record["action"], "당일 정정 처리 없음")
+        self.assertIn("민원인 진술", record["complaint_reason"])
+        self.assertIn("변경했다고 들었는데", record["complaint_reason"])
+        self.assertNotIn("완료되지 않았음", record["complaint_reason"])

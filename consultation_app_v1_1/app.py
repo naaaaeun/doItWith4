@@ -47,7 +47,9 @@ from prompts import HISTORY_INSTRUCTION, HASHTAG_INSTRUCTION
 from record_policy import (
     append_grounded_facts,
     concise_action,
+    fix_outcome_claims,
     history_line,
+    recover_outcome_details,
     retain_explicit_details,
     review_record_grounding,
     review_record_numbers,
@@ -57,8 +59,8 @@ from record_policy import (
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.6.04"
-BUILD = "summary-fact-grounding"
+VERSION = "1.6.05"
+BUILD = "summary-outcome-guard"
 
 
 @asynccontextmanager
@@ -173,7 +175,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.04-summary-grounding" in html
+            and "?v=1.6.05-summary-outcome" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -1137,6 +1139,8 @@ async def summary(body: SummaryRequest, request: Request):
     )
     record["action"] = concise_action(action) or "주요 안내 내용 확인 필요"
     retain_explicit_details(record, evidence, sources)
+    warnings.extend(fix_outcome_claims(record, evidence, sources))
+    recover_outcome_details(record, evidence, sources)
     uncertainty = omit_routine(record["uncertainties"], uncertainties=True)
     record["uncertainties"] = uncertainty or "추가 확인사항 언급 없음"
     record = {
