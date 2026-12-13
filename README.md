@@ -14,7 +14,7 @@
 [![서비스 체험](https://img.shields.io/badge/서비스_체험-4E7814?style=for-the-badge&logo=render&logoColor=white)](https://doitwith4.onrender.com/)
 [![시연 영상](https://img.shields.io/badge/시연_영상-C76700?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/9S_OCuL7B3I)
 
-한양대학교 생성형 AI 개발 · 사랑해조 (4조)
+한양대학교 생성형 AI 개발 · 사랑해조💙 (4조)
 
 [주요 기능](#주요-기능) · [서비스 체험](#서비스-체험) · [시연 영상](#서비스-시연) · [개발 과정](#개발-과정-및-프로젝트-기록) · [홍보 활동](#홍보-및-사용자-피드백) · [팀 소개](#팀-소개)
 
