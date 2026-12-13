@@ -116,6 +116,7 @@ const turns = [
   id,
   speaker,
   speaker_unassigned: speaker === '화자 8',
+  background_candidate: speaker === '화자 4',
   text,
   start: id,
   end: id + .8
@@ -184,8 +185,8 @@ const sandbox = {
     if (url === '/api/status') return {
       ok: true,
       json: async () => ({
-        version: '1.6.01',
-        build: 'clova-audio-shelf-layout',
+        version: '1.6.02',
+        build: 'clova-dialogue-review',
         assets_ready: true,
         auth_required: true,
         authenticated,
@@ -276,13 +277,16 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   await $('transcribe').click();
   assert.equal('X-Consultation-Category' in audioOptions.headers, false);
   assert.equal($('speakers').querySelectorAll('input').length, 7);
-  assert.equal(rows().length, turns.length);
-  assert.ok($('speakers').querySelectorAll('input').every(x => x.checked));
+  assert.equal(rows().length, turns.length - 1);
+  assert.doesNotMatch($('transcript').value, /옆자리 4/);
+  assert.match($('reviewItems').textContent, /옆자리 대화 추정 1개 제외/);
   const choose = (name, included = true) => {
     const checkbox = $('speakers').querySelectorAll('input').find(x => x.value === name);
     checkbox.checked = included;
     checkbox.onchange();
   };
+  choose('화자 4');
+  assert.match($('transcript').value, /옆자리 4/);
   for (const n of [3,4,5,6,7]) choose('화자 ' + n, false);
   assert.equal(rows().length, 4);
   assert.match($('selectionCount').textContent, /화자 2명/);
@@ -397,6 +401,11 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   assert.equal(audioOptions.body, priorAudio);
   $('reset').click();
   assert.equal($('audioShelf').querySelectorAll('input').length, 0);
+  $('pasteTranscript').value = '화자 A: 경련체 등록하셨나요?';
+  $('loadTranscript').click();
+  const corrected = rows()[0].querySelectorAll('span').find(mark => mark.className === 'term-corrected');
+  assert.equal(corrected.textContent, '경영체');
+  assert.match($('transcript').value, /경영체 등록/);
   console.log('PASS: login toast, removed controls, 7 speakers, individual exclusion, summary payload, segment replay, pending deletion, 15-minute cap, removed category control, complaint flag, source-backed hashtag selection');
 })().catch(e => {
   console.error(e);

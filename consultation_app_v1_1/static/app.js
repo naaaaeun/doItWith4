@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.01 · clova-audio-shelf-layout';
-const API_BUILD = 'clova-audio-shelf-layout';
+const BUILD = '1.6.02 · clova-dialogue-review';
+const API_BUILD = 'clova-dialogue-review';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -8,6 +8,9 @@ let termRules = [{
   to: '농어민'
 }, {
   from: '경영차',
+  to: '경영체'
+}, {
+  from: '경련체',
   to: '경영체'
 }];
 
@@ -67,7 +70,7 @@ async function refreshStatus() {
     $('devUpload').hidden = !devUploadEnabled;
     if (!devUploadEnabled) $('devUpload').open = false;
     termRules = s.term_rules || termRules;
-    serverCompatible = s.version === '1.6.01' && s.build === API_BUILD && s.assets_ready === true;
+    serverCompatible = s.version === '1.6.02' && s.build === API_BUILD && s.assets_ready === true;
     const alert = $('versionAlert');
     alert.hidden = serverCompatible;
     alert.textContent = serverCompatible ? '' : `배포 확인 필요 · 화면 ${BUILD} / 서버 ${s.version} (${s.build||'이전 빌드'}). app.py와 static 폴더 전체를 같은 앱 경로에 올린 뒤 다시 배포하세요.`;
@@ -142,6 +145,9 @@ function refreshOutput() {
 }
 
 $('output').oninput = refreshOutput;
+$('output').onscroll = () => {
+  $('outputPreview').scrollTop = $('output').scrollTop;
+};
 function applyMedian() {
   const output = $('output');
   if (!output.value.trim()) return;
@@ -381,8 +387,10 @@ function syncTranscript() {
   $('transcript').value = selectedText();
   const chosen = segments.filter(x => x.included && x.text.trim());
   $('selectionCount').textContent = `선택한 화자 ${new Set(chosen.filter(s => !s.speaker_unassigned && s.speaker !== '화자 불명').map(s => s.speaker)).size}명 · ${chosen.length}개 발언 포함`;
+  const backgroundCount = segments.filter(s => s.background_candidate && !s.included).length;
   const reviewCount = chosen.filter(s => (s.review_reasons || []).length).length;
   $('reviewItems').textContent = chosen.length ? (reviewCount ? `전사 확인이 필요한 발언 ${reviewCount}개` : '') : '상담에 포함할 발언을 선택하세요.';
+  if (backgroundCount) $('reviewItems').textContent += ' · 옆자리 대화 추정 ' + backgroundCount + '개 제외 · 선택 대화만을 해제하면 확인할 수 있습니다.';
   updateButtons();
 }
 
@@ -511,6 +519,13 @@ function renderSegments() {
         renderHighlights(preview, text.value, pattern, 'span', 'term-corrected');
       };
     }
+    if (s.background_candidate) {
+      const badge = document.createElement('small');
+      badge.textContent = '옆자리 대화 추정';
+      info.append(badge);
+      toggle.textContent = '옆자리?';
+      toggle.title = '옆자리 대화로 추정된 발언';
+    }
     row.append(check, time, name, editor, info);
     $('segmentList').append(row);
   }
@@ -558,7 +573,7 @@ function textSegments(text) {
 
 function applyTerms(rows) {
   const context = rows.map(s => s.text).join(' ');
-  const farm = /농사|경작|농어민|농업|농민|경영체/.test(context);
+  const farm = /농사|경작|농어민|농업|농민|경영체|경련체\s*등록/.test(context);
   for (const s of rows) {
     s.term_changes = s.term_changes || [];
     s.original_text = s.original_text || s.text;
@@ -578,7 +593,7 @@ function applyTerms(rows) {
 function editableSegments(data) {
   if (Array.isArray(data.segments) && data.segments.length) return applyTerms(data.segments.map(s => ({
     ...s,
-    included: true
+    included: !s.background_candidate
   })));
   return applyTerms(textSegments(data.transcript));
 }
@@ -797,7 +812,7 @@ $('devAudio').onchange = () => {
   saveConsultation();
   $('devAudio').value = '';
   addAudio(file, ext);
-  say('개인정보 설정과 외부 전송 동의를 확인한 뒤 분석 시작을 누르세요.');
+  say('음원을 보관했습니다. 분석 시작을 누르세요.');
 };
 
 

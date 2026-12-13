@@ -30,3 +30,25 @@
 .saved-audio-row span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .audio-shelf .actions { margin-top: .5rem; }
 .summary-actions { gap: .75rem; flex-wrap: wrap; align-items: center; }
+
+.summary-actions { justify-content: flex-start; }
+.output-editor { position: relative; }
+.output-editor textarea, .output-editor .output-preview {
+  margin: 0;
+  font: inherit;
+  line-height: 1.55;
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.output-editor textarea { position: relative; display: block; border-color: #d1dfd7; }
+.output-editor .output-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+.output-editor textarea:not(:focus) { color: transparent; }
+.output-editor textarea:focus { z-index: 2; }

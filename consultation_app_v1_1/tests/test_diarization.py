@@ -152,7 +152,7 @@ class DiarizationTests(unittest.TestCase):
             'id="devUpload" hidden',
             'id="segmentList"',
             "최대 15분",
-            "v=1.6.01-shelf-layout",
+            "v=1.6.02-dialogue",
         ]:
             self.assertIn(marker, html)
 

@@ -179,6 +179,32 @@ class ClovaFlowTests(unittest.TestCase):
         }
         self.assertIs(apply_turns(segments, proposal), segments)
 
+    def test_background_requires_distinct_role_and_keeps_original_words(self):
+        rows = [
+            {"speaker": "화자 1", "text": "추납하러 오셨나요?"},
+            {"speaker": "화자 1", "text": "네, 신청할게요."},
+            {"speaker": "화자 2", "text": "저쪽 회의실 예약했어요."},
+            {"speaker": "화자 1", "text": "월 보험료를 확인해 드릴게요."},
+        ]
+        response = {
+            "turns": [
+                {"row": index, "speaker": label, "switches": []}
+                for index, label in enumerate("ABCA")
+            ],
+            "roles": {"A": "직원", "B": "민원인"},
+            "background": [2, 3],
+        }
+        refined = apply_turns(rows, response, preserve_unmapped=True)
+        self.assertEqual(
+            [row["text"] for row in refined], [row["text"] for row in rows]
+        )
+        self.assertEqual(
+            [row["speaker"] for row in refined], ["직원", "민원인", "화자 C", "직원"]
+        )
+        self.assertEqual(
+            [row["id"] for row in refined if row.get("background_candidate")], [2]
+        )
+
     def test_clova_route_masks_and_flags_without_openai_audio(self):
         with (
             patch.dict(os.environ, ENV),
@@ -187,6 +213,7 @@ class ClovaFlowTests(unittest.TestCase):
                 "clova_speech.recognize", new_callable=AsyncMock, return_value=RESULT
             ) as clova,
             patch("app.transcription_call", new_callable=AsyncMock) as openai,
+            patch("app.api_call", new_callable=AsyncMock, side_effect=TimeoutError),
         ):
             response = TestClient(app).post(
                 "/api/transcribe",

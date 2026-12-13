@@ -69,6 +69,12 @@ class RefinementTests(unittest.TestCase):
         self.assertEqual(text, "농어민 지원이고 경영체 있습니다.")
         self.assertEqual(len(changes), 2)
 
+    def test_gyeongryeonche_registration_correction(self):
+        text, changes = normalize_terms("경련체 등록하셨나요?")
+        self.assertEqual(text, "경영체 등록하셨나요?")
+        self.assertEqual(changes, [{"from": "경련체", "to": "경영체"}])
+        self.assertEqual(normalize_terms("경련체"), ("경련체", []))
+
     def test_ambiguous_word_outside_domain_not_changed(self):
         text, changes = normalize_terms("이 경영차를 처분합니다.", "차량 상담")
         self.assertEqual(text, "이 경영차를 처분합니다.")

@@ -6,8 +6,12 @@ import unicodedata
 
 from glossary import all_terms
 
-TERM_RULES = [{"from": "농화민", "to": "농어민"}, {"from": "경영차", "to": "경영체"}]
-FARM_CONTEXT = r"농사|경작|농어민|농업|농민|경영체"
+TERM_RULES = [
+    {"from": "농화민", "to": "농어민"},
+    {"from": "경영차", "to": "경영체"},
+    {"from": "경련체", "to": "경영체"},
+]
+FARM_CONTEXT = r"농사|경작|농어민|농업|농민|경영체|경련체\s*등록"
 
 
 def normalize_terms(text, context=""):

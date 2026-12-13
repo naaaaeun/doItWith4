@@ -55,8 +55,8 @@ from record_policy import (
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.6.01"
-BUILD = "clova-audio-shelf-layout"
+VERSION = "1.6.02"
+BUILD = "clova-dialogue-review"
 
 
 @asynccontextmanager
@@ -171,7 +171,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.01-shelf-layout" in html
+            and "?v=1.6.02-dialogue" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -662,7 +662,7 @@ async def transcribe(request: Request):
             if row["speaker"] == "화자 불명":
                 row["review_reasons"].append("화자 미확인 — 직접 확인")
         speaker_count = len({row["speaker"] for row in segments} - {"화자 불명"})
-        if speaker_count < 2 and sum(len(row["text"]) for row in segments) <= 6500:
+        if sum(len(row["text"]) for row in segments) <= 6500:
             candidates = clova_speech.sentence_candidates(segments)
             try:
                 async with asyncio.timeout(25):
@@ -674,7 +674,12 @@ async def transcribe(request: Request):
                             "messages": [
                                 {
                                     "role": "system",
-                                    "content": clova_speech.TURN_REFINEMENT,
+                                    "content": clova_speech.TURN_REFINEMENT
+                                    + "\n입력 순서에 따른 CLOVA 화자: "
+                                    + json.dumps(
+                                        [row["speaker"] for row in candidates],
+                                        ensure_ascii=False,
+                                    ),
                                 },
                                 {
                                     "role": "user",
@@ -693,7 +698,9 @@ async def transcribe(request: Request):
                 choice = result["choices"][0]
                 if choice.get("finish_reason") == "stop":
                     refined = clova_speech.apply_turns(
-                        candidates, json.loads(choice["message"]["content"])
+                        candidates,
+                        json.loads(choice["message"]["content"]),
+                        preserve_unmapped=speaker_count >= 2,
                     )
                     if refined is not candidates:
                         segments = refined
