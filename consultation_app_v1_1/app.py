@@ -45,9 +45,11 @@ from security import JsonBodyLimitMiddleware
 import clova_speech
 from prompts import HISTORY_INSTRUCTION, HASHTAG_INSTRUCTION
 from record_policy import (
+    append_grounded_facts,
     concise_action,
     history_line,
     retain_explicit_details,
+    review_record_grounding,
     review_record_numbers,
     visit_label,
 )
@@ -55,8 +57,8 @@ from record_policy import (
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.6.03"
-BUILD = "clova-overlap-review"
+VERSION = "1.6.04"
+BUILD = "summary-fact-grounding"
 
 
 @asynccontextmanager
@@ -171,7 +173,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.03-overlap" in html
+            and "?v=1.6.04-summary-grounding" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -663,7 +665,9 @@ async def transcribe(request: Request):
                 row["review_reasons"].append("화자 미확인 — 직접 확인")
         drafted = clova_speech.sentence_candidates(segments)
         ambiguous = False
+        reason = "length_limit"
         if sum(len(row["text"]) for row in drafted) <= 6500:
+            reason = "incomplete_roles"
             for attempt in range(2):
                 hints = [
                     [
@@ -709,6 +713,7 @@ async def transcribe(request: Request):
                     calls += 1
                     choice = result["choices"][0]
                     if choice.get("finish_reason") != "stop":
+                        reason = "incomplete_response"
                         continue
                     proposal = json.loads(choice["message"]["content"])
                     ambiguous = (
@@ -718,6 +723,7 @@ async def transcribe(request: Request):
                         proposal = clova_speech.keep_classified_turns(drafted, proposal)
                     refined = clova_speech.apply_turns(drafted, proposal)
                     if any("primary_selected" in row for row in refined):
+                        reason = "classified"
                         drafted = segments = refined
                         if all(
                             row["dialogue_role"] in ("직원", "민원인")
@@ -728,10 +734,21 @@ async def transcribe(request: Request):
                         # Keep compatible results as transcript fallback.
                         segments = refined
                 except HTTPException:
+                    reason = "upstream_error"
                     # Do not retry a rejected or quota-limited upstream request.
                     break
-                except (TimeoutError, ValueError, TypeError, KeyError, IndexError):
+                except TimeoutError:
+                    reason = "timeout"
                     continue
+                except (ValueError, TypeError, KeyError, IndexError):
+                    reason = "invalid_response"
+                    continue
+        recovered = False
+        if not ambiguous and not any(row.get("primary_selected") for row in segments):
+            fallback = clova_speech.select_opening_exchange(drafted)
+            if fallback is not drafted:
+                segments = fallback
+                recovered = True
         segments = refine_with_neighbors(segments)
         primary_classified = any("primary_selected" in row for row in segments)
         if not primary_classified:
@@ -739,6 +756,10 @@ async def transcribe(request: Request):
                 row["primary_selected"] = False
         return {
             "primary_classified": primary_classified,
+            "classification_status": "ambiguous"
+            if ambiguous and not primary_classified
+            else reason,
+            "partial_selection": recovered,
             "transcript": "\n".join(
                 f"{'화자 미분류' if row.get('speaker_unassigned') else row['speaker']}: {row['text']}"
                 for row in segments
@@ -751,7 +772,9 @@ async def transcribe(request: Request):
             "term_change_count": sum(len(row["term_changes"]) for row in segments),
             "asr_refined_count": 0,
             "warning": (
-                "주 상담 발언을 선택했습니다. 제외된 발언도 필요하면 확인하세요."
+                "AI 역할 판정을 완료하지 못해 근거가 명확한 주 상담 발언을 규칙으로 선택했습니다. 전체 전사에서 누락과 금액을 확인하세요."
+                if recovered
+                else "주 상담 발언을 선택했습니다. 제외된 발언도 필요하면 확인하세요."
                 if primary_classified
                 else (
                     "두 상담이 섞여 주 상담을 특정하기 어렵습니다. 포함할 발언을 선택하세요."
@@ -1045,6 +1068,20 @@ async def summary(body: SummaryRequest, request: Request):
         schema["properties"]["evidence"]["properties"][field]["items"] = {
             "$ref": "#/$defs/source_ref"
         }
+    schema["properties"]["facts"] = {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "quote": {"type": "string"},
+                "source_id": {"$ref": "#/$defs/source_ref"},
+            },
+            "required": ["text", "quote", "source_id"],
+            "additionalProperties": False,
+        },
+    }
+    schema["required"].append("facts")
     source_payload = json.dumps(
         [{"id": key, "text": value} for key, value in sources.items()],
         ensure_ascii=False,
@@ -1072,11 +1109,11 @@ async def summary(body: SummaryRequest, request: Request):
         if choice.get("finish_reason") != "stop":
             raise ValueError()
         output = json.loads(choice["message"]["content"])
-        if not isinstance(output, dict) or set(output) != {
-            "record",
-            "evidence",
-            "classifications",
-        }:
+        output_keys = {"record", "evidence", "classifications"}
+        if not isinstance(output, dict) or set(output) not in (
+            output_keys,
+            output_keys | {"facts"},
+        ):
             raise ValueError()
         classifications, hashtags, tag_warnings = validate_classifications(
             output["classifications"], sources
@@ -1089,6 +1126,8 @@ async def summary(body: SummaryRequest, request: Request):
             fields,
         )
         warnings.extend(tag_warnings)
+        warnings.extend(review_record_grounding(record, evidence))
+        append_grounded_facts(record, evidence, output.get("facts", []), sources)
     except (ValueError, TypeError, KeyError, IndexError):
         raise HTTPException(
             502, "완전한 상담이력 초안을 받지 못했습니다. 입력과 모델을 확인해 주세요."

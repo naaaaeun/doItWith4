@@ -108,6 +108,31 @@ def retain_explicit_details(record, evidence, sources):
                 (f"{value} 기준 추납 신청 요청", (f"{value} 기준 추납 신청",), line)
             )
 
+    for index, (speech, line) in enumerate(statements[:-1]):
+        # Apply a proposed period only when the customer directly accepts those terms.
+        offer = re.search(
+            r"^\s*(\d{1,3}\s*개월)\s*,?\s*월\s*([\d,]+\s*원)\s*기준"
+            r"(?:으로)?\s*일시납(?:하면|할\s*경우)\s*총\s*"
+            r"((?:약\s*)?[\d,]+\s*(?:만\s*)?원)",
+            speech,
+        )
+        acceptance, accepted_line = statements[index + 1]
+        if offer and re.match(
+            r"(?:네[,.]?\s*)?(?:그\s*(?:조건대로|대로)|말씀하신\s*조건대로)"
+            r"\s*일시납(?:으로)?\s*(?:접수|신청)",
+            acceptance,
+        ):
+            period, monthly, total = offer.groups()
+            details.extend(
+                [
+                    (f"{period} 추납 신청 결정", (period, "추납 신청 결정"), line),
+                    (f"월 보험료 {monthly} 기준", (monthly, "기준"), line),
+                    (f"일시납 총액 {total} 안내", (total, "총액"), line),
+                ]
+            )
+            if accepted_line not in evidence["action"]:
+                evidence["action"].append(accepted_line)
+
     for speech, line in statements:
         if re.search(r"가상\s*계좌(?:를)?\s*(?:보내\s*드릴|발송할)", speech):
             details.append(("가상계좌 발송 예정 안내", ("가상계좌",), line))
@@ -121,13 +146,13 @@ def retain_explicit_details(record, evidence, sources):
             due = deadline[1]
             details.append((f"{due}까지 납부 안내", (due,), line))
         estimate = re.search(
-            r"예상\s*연금액(?:은|이)?\s*([\d,]+\s*만\s*원)에서\s*"
-            r"([\d,]+\s*만\s*원)(?:으로|까지)\s*(?:오르|증가|인상)",
+            r"예상\s*연금액(?:은|이)?\s*((?:약\s*)?[\d,]+\s*(?:만\s*)?원)에서\s*"
+            r"((?:약\s*)?[\d,]+\s*(?:만\s*)?원)(?:으로|까지)\s*(?:올라|오르|증가|인상)",
             speech,
         )
         if estimate:
             before, after = estimate.groups()
-            text = f"예상연금액 {before}에서 {after}로 증가 안내"
+            text = f"예상연금액 {before}에서 {after}으로 증가 안내"
             details.append((text, (before, after), line))
         first_payment = re.search(
             r"(\d{4}\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일)(?:에|부터)?\s*"
@@ -159,16 +184,31 @@ def retain_explicit_details(record, evidence, sources):
                 ("물가", "반영"),
             ),
             (
-                r"25\s*일(?:이|에)?\s*(?:주말|토요일|공휴일|휴일)[^.!?]{0,55}?(?:전\s*영업일|직전\s*영업일|전\s*평일)",
-                "25일이 휴일이면 전 영업일 지급 안내",
+                r"(?:25\s*일(?:이|에)?\s*)?(?:주말|토요일|공휴일|휴일)[^.!?]{0,55}?(?:앞\s*영업일|전\s*영업일|직전\s*영업일|전\s*평일)",
+                "지급일이 휴일이면 전 영업일 지급 안내",
                 ("휴일", "영업일"),
             ),
         ):
             if re.search(pattern, speech):
+                if notice == "지급일이 휴일이면 전 영업일 지급 안내" and re.search(
+                    r"25\s*일", speech
+                ):
+                    notice = "25일이 휴일이면 전 영업일 지급 안내"
                 details.append((notice, markers, line))
 
+    for speech, line in statements:
+        if re.search(r"잔액(?:을)?\s*유지", speech):
+            details.append(("잔액 유지 안내", ("잔액", "유지"), line))
+        if re.search(
+            r"(?:추납|추후납부)(?:은|는|을|를)?\s*(?:안\s*하고|하지\s*않|원하지\s*않|미희망)",
+            speech,
+        ):
+            details.append(("추납 미희망", ("추납", "미희망"), line))
+
     def comparison(value):
-        value = re.sub(r"[,\s]+", "", value)
+        value = re.sub(
+            r"[,\s]+", "", normalize_amounts(value, preserve_approximate=True)
+        )
         value = value.replace("익월", "다음달").replace("당월", "이번달")
         return re.sub(
             r"([0-9]{1,8})만([0-9]{0,4})원",
@@ -275,6 +315,133 @@ def review_record_numbers(record, transcript):
     return flagged
 
 
+FULL_DATE = re.compile(
+    r"(?<!\d)(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?!\d)"
+    r"|(?<!\d)(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일"
+)
+RELATIVE_DATE = re.compile(
+    r"(?:(?:이번|다음)\s*달|\d{1,2}\s*월)\s*(?:\d{1,2}\s*일|말일)"
+)
+DEBIT_COMPLETION = re.compile(
+    r"출금\s*(?:완료(?:됨|함|되었습니다)?|됐(?:음|습니다|어요)|되었(?:음|습니다|어요)|됨)"
+)
+DEBIT_NEGATION = re.compile(
+    r"미출금|출금\s*(?:완료\s*되지\s*않|되지\s*않|안\s*(?:됨|됐)|못\s*함)"
+)
+EXISTING_ACCOUNT = re.compile(r"이번\s*회차(?:는|에)?\s*기존\s*계좌")
+
+
+def review_record_grounding(record, evidence):
+    """Reject unsupported calendar years and accomplished withdrawals."""
+
+    def date_key(match):
+        return tuple(int(value) for value in match.groups() if value is not None)
+
+    warnings = set()
+    for key in ("request", "action", "follow_up", "uncertainties"):
+        quotes = evidence.get(key, [])
+        supported_dates = {
+            date_key(match) for source in quotes for match in FULL_DATE.finditer(source)
+        }
+        checked = []
+        for clause in record[key].splitlines():
+            if any(
+                date_key(match) not in supported_dates
+                for match in FULL_DATE.finditer(clause)
+            ):
+                warnings.add("근거 발언에 없는 연도가 포함된 날짜를 정리했습니다.")
+                original_dates = {
+                    match[0]
+                    for source in quotes
+                    for match in RELATIVE_DATE.finditer(FULL_DATE.sub("", source))
+                }
+                if len(original_dates) != 1:
+                    continue
+                original_date = next(iter(original_dates))
+                raw_parts = tuple(int(n) for n in re.findall(r"\d+", original_date))
+                unknown_dates = [
+                    date_key(match)
+                    for match in FULL_DATE.finditer(clause)
+                    if date_key(match) not in supported_dates
+                ]
+                if not raw_parts or any(
+                    date[-len(raw_parts) :] != raw_parts for date in unknown_dates
+                ):
+                    continue
+                clause = FULL_DATE.sub(
+                    lambda match: (
+                        match[0]
+                        if date_key(match) in supported_dates
+                        else original_date
+                    ),
+                    clause,
+                )
+            if (
+                DEBIT_COMPLETION.search(clause)
+                and not DEBIT_NEGATION.search(clause)
+                and not any(
+                    DEBIT_COMPLETION.search(quote) and not DEBIT_NEGATION.search(quote)
+                    for quote in quotes
+                )
+            ):
+                warnings.add(
+                    "원문에서 확인되지 않은 출금 완료를 초안에서 제외했습니다."
+                )
+                if EXISTING_ACCOUNT.search(clause) and any(
+                    EXISTING_ACCOUNT.search(quote) for quote in quotes
+                ):
+                    checked.append("이번 회차 기존 계좌 적용 안내")
+                continue
+            checked.append(clause)
+        record[key] = "\n".join(checked)
+    return sorted(warnings)
+
+
+def append_grounded_facts(record, evidence, facts, sources):
+    """Keep independently extracted facts with verbatim supporting excerpts."""
+    if not isinstance(facts, list):
+        raise ValueError()
+    for fact in facts[:30]:
+        if not isinstance(fact, dict) or not isinstance(fact.get("source_id"), str):
+            continue
+        source = sources.get(fact["source_id"], "")
+        text, quote = fact.get("text"), fact.get("quote")
+        if not isinstance(text, str) or not isinstance(quote, str):
+            continue
+        text, quote = text.strip(), quote.strip()
+        if not text or len(text) > 160 or len(quote) < 4 or quote not in source:
+            continue
+
+        def compact(value):
+            return re.sub(r"[\s,.。]+", "", normalize_amounts(value))
+
+        # Check critical values against this excerpt rather than unrelated turns.
+        if any(
+            compact(match[0])
+            not in {compact(item[0]) for item in pattern.finditer(quote)}
+            for pattern in (MONEY, MONTHS)
+            for match in pattern.finditer(text)
+        ):
+            continue
+        # Validate with this fact's own evidence before merging into shared action evidence.
+        candidate = {
+            "request": "",
+            "action": text,
+            "follow_up": "",
+            "uncertainties": "",
+        }
+        if review_record_grounding(candidate, {"action": [quote]}):
+            continue
+        if compact(text) in compact(" ".join(record.values())):
+            continue
+        if record["action"] in ("", "확인 필요", "주요 안내 내용 확인 필요"):
+            record["action"] = text
+        else:
+            record["action"] += "\n" + text
+        if source not in evidence["action"]:
+            evidence["action"].append(source)
+
+
 def history_line(record, is_complaint=False, hashtags=()):
     fields = (
         "visit_status",
@@ -299,6 +466,11 @@ def history_line(record, is_complaint=False, hashtags=()):
             return ""
         return value
 
+    followup_payment = re.compile(
+        r"^(?:입금\s*기한\s*[:：]\s*)?"
+        + RELATIVE_DATE.pattern
+        + r"\s*(?:까지)?\s*(?:(?:입금|납부)(?:\s*요청|\s*안내)?)?[.。]?$"
+    )
     for key in fields:
         raw = record.get(key, "") or ""
         for item in raw.splitlines() if key == "action" else [raw]:
@@ -306,6 +478,18 @@ def history_line(record, is_complaint=False, hashtags=()):
             if key == "visit_status" and not value:
                 value = "본인내방"
             normalized = re.sub(r"[\s.。]+", "", normalize_amounts(value))
+            if (
+                key == "follow_up"
+                and (due := RELATIVE_DATE.search(value))
+                and followup_payment.fullmatch(value)
+            ):
+                date = re.sub(r"\s+", "", due[0])
+                if any(
+                    date in re.sub(r"\s+", "", prior)
+                    and re.search(r"입금|납부|이체", prior)
+                    for prior in parts
+                ):
+                    continue
             if value and normalized not in seen:
                 parts.append(value)
                 seen.add(normalized)

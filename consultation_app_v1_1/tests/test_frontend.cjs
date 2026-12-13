@@ -186,8 +186,8 @@ const sandbox = {
     if (url === '/api/status') return {
       ok: true,
       json: async () => ({
-        version: '1.6.03',
-        build: 'clova-overlap-review',
+        version: '1.6.04',
+        build: 'summary-fact-grounding',
         assets_ready: true,
         auth_required: true,
         authenticated,

@@ -226,8 +226,8 @@ class EvidenceSourceTests(unittest.TestCase):
 
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
-        self.assertEqual(data["version"], "1.6.03")
-        self.assertEqual(data["build"], "clova-overlap-review")
+        self.assertEqual(data["version"], "1.6.04")
+        self.assertEqual(data["build"], "summary-fact-grounding")
         self.assertTrue(data["assets_ready"])
 
 
@@ -253,3 +253,73 @@ class NumericReviewTests(unittest.TestCase):
         }
         self.assertFalse(review_record_numbers(record, "약 1145만 원, 96,230원"))
         self.assertEqual(record["action"], "약 1,145만 원 / 96,230원")
+
+
+class SummaryGroundingRegressionTests(unittest.TestCase):
+    def test_accepted_offer_recovers_missing_amounts_and_months(self):
+        from record_policy import retain_explicit_details, review_record_numbers
+
+        transcript = (
+            "고객: 추납 신청하러 왔어요.\n"
+            "직원: 119개월, 월 96,230원 기준으로 일시납하면 총 약 1,145만 원이고 예상연금액은 52만 원에서 72만 원으로 올라갑니다.\n"
+            "고객: 그 조건대로 일시납으로 접수해 주세요.\n"
+            "직원: 접수했고 가상계좌는 문자로 보내드릴 예정입니다. 다음 달 말일까지 입금해 주세요."
+        )
+        sources = source_rows(transcript)
+        record = {
+            "request": "추납 신청",
+            "action": "일시납으로 접수 완료",
+            "follow_up": "",
+        }
+        evidence = {"action": []}
+        retain_explicit_details(record, evidence, sources)
+        self.assertFalse(review_record_numbers(record, transcript))
+        for part in (
+            "119개월 추납 신청 결정",
+            "96,230원 기준",
+            "약 1,145만 원",
+            "520,000원에서 720,000원",
+        ):
+            self.assertIn(part, record["action"])
+        self.assertIn(sources["S2"], evidence["action"])
+        self.assertIn(sources["S3"], evidence["action"])
+
+    def test_removes_invented_year_and_does_not_turn_account_policy_into_debit(self):
+        from record_policy import review_record_grounding
+
+        record = {
+            "request": "자동이체 변경",
+            "action": "변경 접수\n이번 회차는 기존 계좌로 출금됨.",
+            "follow_up": "2024-02-12 재방문 예정",
+            "uncertainties": "",
+        }
+        evidence = {
+            "action": ["직원: 이번 회차는 기존 계좌입니다."],
+            "follow_up": ["고객: 2월 12일에 다시 방문할게요."],
+        }
+        self.assertEqual(len(review_record_grounding(record, evidence)), 2)
+        self.assertEqual(record["action"], "변경 접수\n이번 회차 기존 계좌 적용 안내")
+        self.assertEqual(record["follow_up"], "2월 12일 재방문 예정")
+
+    def test_atomic_facts_require_literal_support_and_matching_amount(self):
+        from record_policy import append_grounded_facts
+
+        record = {"request": "보험료 문의", "action": "납부 안내", "follow_up": ""}
+        evidence = {"action": []}
+        source = "직원: 월 보험료는 96,230원입니다."
+        facts = [
+            {
+                "source_id": "S1",
+                "quote": "월 보험료는 96,230원",
+                "text": "월 보험료 96,230원",
+            },
+            {
+                "source_id": "S1",
+                "quote": "월 보험료는 96,230원",
+                "text": "월 보험료 6,230원",
+            },
+            {"source_id": "S1", "quote": "출금 완료됐습니다.", "text": "출금 완료"},
+        ]
+        append_grounded_facts(record, evidence, facts, {"S1": source})
+        self.assertEqual(record["action"], "납부 안내\n월 보험료 96,230원")
+        self.assertEqual(evidence["action"], [source])

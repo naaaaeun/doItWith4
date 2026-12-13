@@ -248,6 +248,102 @@ class ClovaFlowTests(unittest.TestCase):
         self.assertEqual(refined[2]["text"], "노령연금 받으려고 왔습니다.")
         self.assertIs(apply_turns(rows, {**model, "ambiguous": True}), rows)
 
+    def test_failed_role_api_preserves_opening_request_selection(self):
+        texts = [
+            "하십시오.",
+            "안녕하세요. 안녕하세요. 어떤 것 때문에 오셨어요? 제가 11월부터 회사를 그만뒀는데 국민연금 있잖아요.",
+            "계속 납입하려 하는데 제가 경영체가 있거든요. 그래서 자동이체를 하고 싶어요.",
+            "일단 신분증 한번 주시겠어요. 자녀한테 연락을 해야 되는데요.",
+            "이번 11월 보험료부터 납부 희망하시는 걸까요?",
+        ]
+        raw = {"segments": [{**RESULT["segments"][0], "text": text} for text in texts]}
+        with (
+            patch.dict(os.environ, ENV),
+            patch("app.reserve_api_call"),
+            patch("clova_speech.recognize", new_callable=AsyncMock, return_value=raw),
+            patch("app.api_call", new_callable=AsyncMock, side_effect=TimeoutError),
+        ):
+            response = TestClient(app).post(
+                "/api/transcribe",
+                headers={"X-Consent": "true", "X-Audio-Extension": ".wav"},
+                content=wav(),
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        data = response.json()
+        self.assertTrue(data["partial_selection"])
+        self.assertEqual(data["classification_status"], "timeout")
+        self.assertEqual(
+            [
+                (row["speaker"], row["text"])
+                for row in data["segments"]
+                if row["primary_selected"]
+            ],
+            [
+                ("직원", "어떤 것 때문에 오셨어요?"),
+                ("민원인", "그래서 자동이체를 하고 싶어요."),
+            ],
+        )
+        self.assertIn("자녀한테 연락을", data["transcript"])
+
+    def test_failed_role_api_keeps_farm_support_flow_through_interruption(self):
+        from clova_speech import select_opening_exchange, sentence_candidates
+
+        transcript = """
+1|하십시오.
+1|안녕하세요. 안녕하세요. 어떤 것 때문에 오셨어요? 제가 11월 달부터 회사를 그만뒀는데 네 국민연금 있잖아요.
+1|계속 납입하려 하는데 제가 경영체가 있거든요. 그래서 자동이체를 하고 싶어요.
+2|일단 신분증 한번 주시겠어요. 근데 이제 다른 분한테 연락을 할 수가 없어 가지고 왜냐하면 시효가 5년이
+2|지납부면은 아예 그냥 끝나버리거든요. 저희가 자녀한테라도 저희가 안내를 해야 되는데 그랬는데 이제 문제는 또 전에 보니까 또
+3|요양원 올해 10월까지 일을 하셨고 이번 11월 보험료부터 납부 희망하시는 걸까요? 네 지금 소득은 따로 없으시고요. 아무것도 없어요. 아무것도 없으시고
+3|뭐 농사 짓는다거나 그런 것도 없고요.
+2|안 된 거 있잖아요. 상환하시면서 그게 2024년 5월달 연금인 것 같고
+3|농사 지으시는 거 아니에요? 예 이거 경영체 있으신 것 같은데 예약
+1|경영체는 있어요.
+3|있지요? 네 지금도 경작을 하시는 거죠? 저희 농사 지으시면은 회사 안 다니는 기간에는 보험료 지원이 되거든요. 농업인으로 해서 그거 같이 해 드릴게요.
+3|걸어드릴 거예요.
+2|이체 되는 날이 말일 날 시겠어요? 10일 날
+2|날짜 2026년 11월 30일 맨 밑에 날짜 맨 밑에 님 맞으세요
+2|그전에 연금 신청하시고 안심 계좌 개설하고 알려주시고 이 계좌 확인을 전화드렸거든요. 계좌
+4|퇴사를 하셨으니까
+2|일단 보류는 계속될 거예요.
+5|샘 일단 저희가 지금 농민으로 한 달에 지원금
+3|요금을 최대로 드릴 수 있는 게 5350원이거든요. 그럼 이거를 최대로 받으시려고 하면 선생님도 이만큼을 납부를 하셔야 돼요.
+3|그렇게 되면 총 보험료는 한 달에 한 10만 원가량 되는데 이렇게 납부하시겠어요? 그럼 5만 원 내고 5만 원 지원받는 걸로 접수할게요.
+2|1개당 못 받으신 거다. 그죠? 18일 맨 밑에 날짜
+6|4시 5시 전에는 알려주셔야 되세요. 6시 되면 저희 업무 마감이거든요.
+2|알겠어요. 그러면 어차피 아저씨가 2024년도에 돌아가셨기 때문에 이게 지금 2년 거의 됐지 않습니까? 아.
+"""
+        rows = [
+            {"speaker": "화자 " + speaker, "text": text}
+            for speaker, text in (
+                line.split("|", 1) for line in transcript.strip().splitlines()
+            )
+        ]
+        candidates = sentence_candidates(rows)
+        self.assertEqual((len(rows), len(candidates)), (23, 46))
+        result = select_opening_exchange(candidates)
+        selected = "\n".join(
+            f"{row['speaker']}: {row['text']}"
+            for row in result
+            if row["primary_selected"]
+        )
+        self.assertEqual(len(selected.splitlines()), 16)
+        for expected in (
+            "직원: 어떤 것 때문에 오셨어요?",
+            "민원인: 그래서 자동이체를 하고 싶어요.",
+            "11월 보험료부터 납부 희망하시는 걸까요?",
+            "민원인: 경영체는 있어요.",
+            "보험료 지원이 되거든요.",
+            "직원: 그렇게 되면 총 보험료는 한 달에 한 10만 원가량",
+            "직원: 그럼 5만 원 내고 5만 원 지원받는 걸로 접수할게요.",
+        ):
+            self.assertIn(expected, selected)
+        for excluded in ("자녀한테", "안심 계좌", "돌아가셨기", "2026년 11월 30일"):
+            self.assertNotIn(excluded, selected)
+        self.assertEqual(
+            [row["text"] for row in result], [row["text"] for row in candidates]
+        )
+
     def test_partial_refinement_keeps_unassigned_clova_labels(self):
         segments = [
             {"id": i, "text": f"발언 {i}", "speaker": "화자 1"} for i in range(7)

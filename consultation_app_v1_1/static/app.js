@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.03 · clova-overlap-review';
-const API_BUILD = 'clova-overlap-review';
+const BUILD = '1.6.04 · summary-fact-grounding';
+const API_BUILD = 'summary-fact-grounding';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -73,7 +73,7 @@ async function refreshStatus() {
     $('devUpload').hidden = !devUploadEnabled;
     if (!devUploadEnabled) $('devUpload').open = false;
     termRules = s.term_rules || termRules;
-    serverCompatible = s.version === '1.6.03' && s.build === API_BUILD && s.assets_ready === true;
+    serverCompatible = s.version === '1.6.04' && s.build === API_BUILD && s.assets_ready === true;
     const alert = $('versionAlert');
     alert.hidden = serverCompatible;
     alert.textContent = serverCompatible ? '' : `배포 확인 필요 · 화면 ${BUILD} / 서버 ${s.version} (${s.build||'이전 빌드'}). app.py와 static 폴더 전체를 같은 앱 경로에 올린 뒤 다시 배포하세요.`;
@@ -786,13 +786,25 @@ async function analyzeRecording() {
       $('rawBox').open = true;
     } else {
       segments = editableSegments(data);
-      if (data.primary_classified === false) $('selectedOnly').checked = false;
+      if (data.primary_classified === false || data.partial_selection) $('selectedOnly').checked = false;
     }
     renderSegments();
     if (data.audio_quality) {
       const q = data.audio_quality;
       const warnings = [...(q.warnings || [])];
       $('qualityReport').textContent = `녹음 ${Math.round(q.duration_seconds)}초 · 용어 표기 보정 ${data.term_change_count||0}건\n` + warnings.join(' / ');
+    }
+    if (data.classification_status && data.classification_status !== 'classified') {
+      const reasons = {
+        length_limit: '역할 판정 분량 초과',
+        incomplete_roles: '역할 판정 불완전',
+        incomplete_response: '역할 판정 응답 잘림',
+        invalid_response: '역할 판정 응답 형식 오류',
+        upstream_error: '역할 판정 API 오류',
+        timeout: '역할 판정 시간 초과',
+        ambiguous: '주 상담 특정 어려움'
+      };
+      $('qualityReport').textContent += ' · ' + (reasons[data.classification_status] || '역할 판정 확인 필요');
     }
     say(data.warning);
     document.querySelectorAll('.steps span')[1].classList.add('active');

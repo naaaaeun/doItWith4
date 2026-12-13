@@ -183,11 +183,13 @@ def sentence_candidates(segments):
 def _sentence_pairs(row):
     text = row["text"]
     original = row.get("original_text", text)
-    # Preserve the original transcript when an earlier terminology rule changed a row.
-    if text != original:
+    boundary = r"(?<=[.!?。！？])\s+"
+    # A corrected segment can still be aligned if both versions split alike.
+    sentences = re.split(boundary, text)
+    originals = re.split(boundary, original)
+    if len(sentences) != len(originals):
         return [(text, original)]
-    sentences = re.split(r"(?<=[.!?。！？])\s+", text)
-    return [(sentence, sentence) for sentence in sentences if sentence]
+    return [(part, before) for part, before in zip(sentences, originals) if part]
 
 
 TURN_REFINEMENT = """
@@ -243,6 +245,122 @@ def keep_classified_turns(segments, result):
             for index, role in locked.items()
         ],
     }
+
+
+FARM_INSURANCE = r"농사|경작|경영체|농업인|농어민|농민"
+OTHER_MATTER = r"사망|돌아가셨|상환|안심\s*계좌|시효|자녀한테(?:라도)?"
+STAFF_FARM = r"으시|하시|시죠|있지요|같은데|없고요|해\s*드리|되거든요"
+STAFF_PREMIUM = r"드릴\s*수|하셔야|하시겠|접수할게|접수해\s*드리"
+STAFF_PAYMENT_QUESTION = r"(?:보험료|납입|납부).*(?:희망|하시겠|하실까)"
+
+
+def recover_farm_insurance(segments, start, requested):
+    """Follow a farming-related contribution discussion from its established opening."""
+    opening = " ".join(row["text"] for row in segments[start : requested + 1])
+    if not re.search(FARM_INSURANCE, opening):
+        return {}
+
+    roles = {}
+    # The request and preceding first-person statement establish this case's topic.
+    for index in range(start + 1, requested):
+        text = segments[index]["text"]
+        if re.search(r"제가|저는|그만뒀|계속\s*납입", text) and re.search(
+            FARM_INSURANCE + r"|국민연금|보험료|회사", text
+        ):
+            roles[index] = "민원인"
+
+    farming_confirmed = False
+    explained_support = False
+    # Once a competing introduction starts, continuity alone is no longer reliable.
+    for index in range(requested + 1, len(segments)):
+        text = segments[index]["text"]
+        if re.search(
+            r"무슨\s*일로\s*오셨|어떤\s*(?:것|일)\s*때문에\s*오셨|어떻게\s*오셨어", text
+        ):
+            break
+        if re.search(OTHER_MATTER, text):
+            continue
+        if re.search(STAFF_PAYMENT_QUESTION, text):
+            roles[index] = "직원"
+        if re.match(r"경영체(?:는|가)?\s*(?:있|없)어요[.。!]?$", text):
+            roles[index] = "민원인"
+            farming_confirmed = True
+        elif re.search(FARM_INSURANCE, text) and re.search(STAFF_FARM, text):
+            roles[index] = "직원"
+            farming_confirmed = True
+        if (
+            farming_confirmed
+            and re.search(FARM_INSURANCE, text)
+            and re.search(r"지원금|보험료\s*지원|지원이\s*되", text)
+        ):
+            roles[index] = "직원"
+            explained_support = True
+        if (
+            explained_support
+            and re.search(r"보험료|지원|납부|요금|접수", text)
+            and re.search(STAFF_PREMIUM, text)
+        ):
+            roles[index] = "직원"
+    return roles if farming_confirmed and explained_support else {}
+
+
+def select_opening_exchange(segments):
+    """Recover the first explicit request and its matching staff reply."""
+    opening = re.compile(
+        r"무슨\s*일로\s*오셨|어떤\s*(?:것|일)\s*때문에\s*오셨|어떻게\s*오셨어"
+    )
+    request = re.compile(
+        r"(자동\s*이체|추납|노령\s*연금|연금\s*(?:청구|신청))"
+        r"\s*(?:하러\s*왔|를?\s*하고\s*싶|을?\s*신청하)"
+    )
+    reply = re.compile(
+        r"주시겠|하실까요|희망하시는|확인해\s*드리|안내해\s*드리|접수해\s*드리"
+    )
+    for start, row in enumerate(segments[:8]):
+        if not opening.search(row["text"]) or request.search(row["text"]):
+            continue
+        window = list(enumerate(segments[start + 1 : start + 9], start + 1))
+        requests = [
+            (index, match)
+            for index, candidate in window
+            if (match := request.search(candidate["text"]))
+        ]
+        if len(requests) != 1:
+            continue
+        requested, match = requests[0]
+        if any(
+            opening.search(segments[index]["text"])
+            for index in range(start + 1, requested)
+        ):
+            continue
+        subject = re.sub(r"\s+", "", match[1])
+        response = next(
+            (
+                index
+                for index, candidate in window
+                if index > requested
+                and subject in re.sub(r"\s+", "", candidate["text"])
+                and reply.search(candidate["text"])
+                and not request.search(candidate["text"])
+            ),
+            None,
+        )
+        roles = {start: "직원", requested: "민원인"}
+        if subject == "자동이체":
+            roles.update(recover_farm_insurance(segments, start, requested))
+        if response is not None:
+            # Shared topic plus an explicit staff reply supports a third selection.
+            roles[response] = "직원"
+        return [
+            {
+                **candidate,
+                "id": index,
+                "speaker": roles.get(index, candidate["speaker"]),
+                "primary_selected": index in roles,
+            }
+            for index, candidate in enumerate(segments)
+        ]
+    return segments
 
 
 def apply_turns(segments, result, *, preserve_unmapped=False):
