@@ -178,7 +178,8 @@ AI는 상담이력 작성을 보조하며, 최종 기록의 확인과 활용은 
 | 설문조사 | Google Forms를 활용한 사용자 의견 및 개선사항 수집 |
 | 기능 개선 | 사용자 피드백을 바탕으로 기능 수정 및 서비스 개선 |
 
-📂 [홍보 자료 모아보기](./Promo) · 📱 [숏폼 홍보 영상](https://youtube.com/shorts/kdBMFgR0ioA) · 🎬 [시연 영상](https://youtu.be/9S_OCuL7B3I) (https://youtu.be/9S_OCuL7B3I) · 📝 [사용자 설문조사](응답자용_링크)
+📂 [홍보 자료 모아보기](./Promo) · 📱 [숏폼 홍보 영상](https://youtube.com/shorts/kdBMFgR0ioA) 
+· 🎬 [시연 영상](https://youtu.be/9S_OCuL7B3I) (https://youtu.be/9S_OCuL7B3I) · 📝 [사용자 설문조사](응답자용_링크)
 
 <!-- 실제 취합한 사용자 피드백과 확인된 반영 결과가 있다면 여기에 추가하세요. -->
 
