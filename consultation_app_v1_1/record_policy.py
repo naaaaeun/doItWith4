@@ -671,6 +671,13 @@ def history_line(record, is_complaint=False, hashtags=()):
             compact,
         ):
             return ""
+        # Remove copula endings without changing decision or completion status.
+        value = re.sub(r"(원|개월|회|일|명)(?:입니다|이다|임)[.。]?$", r"\1", value)
+        value = re.sub(
+            r"(신청|신청서|청구서)(?:이|가)?\s*접수(?:함|됐(?:다|습니다)|되었(?:다|습니다)|됨)[.。]?$",
+            r"\1 접수",
+            value,
+        )
         return value
 
     followup_payment = re.compile(
@@ -700,6 +707,18 @@ def history_line(record, is_complaint=False, hashtags=()):
             if value and normalized not in seen:
                 parts.append(value)
                 seen.add(normalized)
+    # A specific, validated dependent entry makes the generic duplicate
+    # redundant when both already carry the same application status.
+    if any(re.search(r"1명\s*부양가족연금액\s*적용", item) for item in parts):
+        parts = [
+            item
+            for item in parts
+            if not re.fullmatch(r"부양가족연금액\s*적용\s*접수\s*안내", item)
+            or not any(
+                other != item and "부양가족연금액" in other and "접수" in other
+                for other in parts
+            )
+        ]
     # Drop a standalone premium statement if the same premium is already
     # identified as the basis of the customer's actual application.
     application_amounts = {

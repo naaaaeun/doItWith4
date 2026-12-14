@@ -227,7 +227,7 @@ class EvidenceSourceTests(unittest.TestCase):
     def test_health_reports_backend_and_asset_readiness(self):
         data = TestClient(app).get("/healthz").json()
         self.assertEqual(data["version"], "1.6.08")
-        self.assertEqual(data["build"], "fact-flow-08-r5")
+        self.assertEqual(data["build"], "fact-flow-08-r6")
         self.assertTrue(data["assets_ready"])
 
 

@@ -9,6 +9,7 @@ from outcome_validation import (
     AMENDED,
     AMOUNT_CHANGE,
     DATE_TOKEN,
+    INVALIDATED,
     REPORTED_PREFIX,
     Statement,
     outcome_claims,
@@ -64,7 +65,7 @@ PENSION_SUM = re.compile(
     r"합계|총\s*(?:월\s*연금액|지급액)|전체\s*(?:월\s*)?(?:연금액|지급액)"
 )
 BASE_PENSION = re.compile(
-    r"기존\s*(?:월\s*)?(?:예상액|연금액|지급액)|기본\s*(?:월\s*)?(?:연금액|지급액)"
+    r"기존\s*(?:월\s*)?(?:예상(?:연금)?액|연금액|지급액)|기본\s*(?:월\s*)?(?:연금액|지급액)"
 )
 DRAFT_PAIR = re.compile(r"(\d[\d,]*원)(?:에서|부터)\s*(\d[\d,]*원)")
 RANGE = re.compile(r"(?:변동|변경|등락)\s*범위")
@@ -153,36 +154,56 @@ def canonical_money(text):
 def family_amount_roles(spoken):
     roles = defaultdict(set)
     for item in spoken:
-        if not staff_notice(item) or not FAMILY.search(item.source):
+        if (
+            not staff_notice(item)
+            or item.conditional
+            or INVALIDATED.search(item.text)
+            or not FAMILY.search(item.source)
+        ):
             continue
         for role, pattern in (
             ("dependent", FAMILY_EXTRA),
             ("total", FAMILY_TOTAL),
         ):
-            for match in pattern.finditer(item.source):
+            for match in pattern.finditer(item.text):
                 if amount := canonical_money(match[1]):
-                    roles[amount].add(role)
-        for token in BASE_PENSION.finditer(item.source):
-            if match := MONEY.search(item.source, token.end()):
+                    if role != "total" or (
+                        amount,
+                        "dependent",
+                    ) not in amount_roles_in_clause(item):
+                        roles[amount].add(role)
+        for token in BASE_PENSION.finditer(item.text):
+            if match := MONEY.search(item.text, token.end()):
                 if match.start() - token.end() <= 12:
                     roles[canonical_money(match[0])].add("base")
     return roles
 
 
 def amount_roles_in_clause(item):
-    labels = sorted(
-        (match.start(), group)
-        for group, pattern in (
-            ("dependent", DEPENDENT_AMOUNT),
-            ("total", PENSION_SUM),
-            ("base", BASE_PENSION),
-        )
-        for match in pattern.finditer(item.text)
-    )
+    # A total inherits its explicit owner. E.g. a dependent-benefit total
+    # is still a dependent amount, whereas a separate "월 합계" is not.
+    start = 0
     for match in MONEY.finditer(item.text):
-        previous = [label for offset, label in labels if offset < match.start()]
-        if previous:
-            yield canonical_money(match[0]), previous[-1]
+        phrase = item.text[start : match.start()]
+        dependent = DEPENDENT_AMOUNT.search(phrase)
+        total = PENSION_SUM.search(phrase)
+        base = BASE_PENSION.search(phrase)
+        if dependent and (
+            not total
+            or not re.search(
+                r"을?\s*포함(?:한|해|하여)\s*|을?\s*합(?:한|해|하여)", phrase
+            )
+        ):
+            role = "dependent"
+        elif total:
+            role = "total"
+        elif base:
+            role = "base"
+        else:
+            role = None
+        if role:
+            yield canonical_money(match[0]), role
+        start = match.end()
 
 
 def is_eligibility_decision(item: Statement):
@@ -353,7 +374,7 @@ def protect_final_history(record, evidence, sources):
                 ):
                     reject = True
             for amount, role in amount_roles_in_clause(item):
-                if family_roles[amount] and role not in family_roles[amount]:
+                if family_roles and role not in family_roles.get(amount, set()):
                     reject = True
             if (
                 ACCOUNT.search(item.text)
@@ -451,11 +472,61 @@ def protect_final_history(record, evidence, sources):
         record[field] = "\n".join(kept)
         if not kept:
             evidence[field] = []
+    if family_roles and "action" in record:
+        restore_family_amounts(record, evidence, spoken, family_roles)
     return (
         ["근거가 확인되지 않은 주요 결론을 상담이력에서 제외했습니다."]
         if removed
         else []
     )
+
+
+def restore_family_amounts(record, evidence, spoken, family_roles):
+    present = {
+        pair
+        for value in record.values()
+        for sentence in statements(value)
+        for pair in amount_roles_in_clause(sentence)
+    }
+    templates = {
+        "base": "기존 예상연금액 월 {}",
+        "dependent": "부양가족연금액 {} 추가",
+        "total": "월 합계 {} 지급 예상",
+    }
+    additions = []
+    for role, template in templates.items():
+        known = {amount for amount, roles in family_roles.items() if role in roles}
+        if len(known) != 1:
+            continue
+        amount = next(iter(known))
+        if (amount, role) in present:
+            continue
+        for turn in spoken:
+            if (
+                not staff_notice(turn)
+                or turn.conditional
+                or INVALIDATED.search(turn.text)
+                or not FAMILY.search(turn.source)
+                or (amount, role) not in amount_roles_in_clause(turn)
+            ):
+                continue
+            match = next(
+                (
+                    m
+                    for m in MONEY.finditer(turn.text)
+                    if canonical_money(m[0]) == amount
+                ),
+                None,
+            )
+            if match:
+                qualifier = (
+                    "약 " if re.search(r"약\s*$", turn.text[: match.start()]) else ""
+                )
+                additions.append(template.format(qualifier + match[0]))
+                if turn.source not in evidence["action"]:
+                    evidence["action"].append(turn.source)
+                break
+    record["action"] = "\n".join(filter(None, [record["action"], *additions]))
 
 
 # Associate each quantity with its nearest preceding label in the same sentence.

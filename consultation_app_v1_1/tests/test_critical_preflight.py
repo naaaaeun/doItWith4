@@ -235,7 +235,9 @@ class CriticalPreflightTests(unittest.TestCase):
                         self.assertIn(expected, line)
             confirmed = "마지막 보험료 출금 예정일은 12월 10일입니다."
             result = call(client, "직원: " + confirmed, confirmed)
-            self.assertIn(confirmed, result.json()["line"])
+            self.assertIn(
+                "마지막 보험료 출금 예정일은 12월 10일", result.json()["line"]
+            )
 
     def test_replay_known_and_new_failures(self):
         fixtures = json.loads(

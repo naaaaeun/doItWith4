@@ -234,3 +234,31 @@ class FactTests(unittest.TestCase):
                     self.assertNotIn(
                         draft, call(client, negative, draft).json()["line"]
                     )
+
+    def test_total_keeps_its_owner(self):
+        source = (
+            "직원: 어머니 한 분의 부양가족연금액을 적용해 접수합니다. "
+            "기존 예상액은 월 92만 원, 추가액은 약 1만 7천 원, 합계는 월 약 93만 7천 원입니다."
+        )
+        quote = source.split(", ")[-1]
+        with TestClient(app) as client:
+            for alias in (
+                "부양가족연금의 합계",
+                "부양가족연금 총 지급액",
+                "부양가족연금액",
+            ):
+                wrong = f"{alias} 월 약 93만 7천 원"
+                fact = {
+                    "text": wrong,
+                    "quote": quote,
+                    "source_id": "S1",
+                    "kind": "안내",
+                }
+                for draft, facts in ((wrong, []), ("", [fact])):
+                    with self.subTest(alias=alias, via_facts=bool(facts)):
+                        result = call(client, source, draft, facts=facts)
+                        self.assertEqual(result.status_code, 200)
+                        line = result.json()["line"]
+                        self.assertNotIn(wrong, line)
+                        self.assertIn("월 합계 약 93만 7천 원 지급 예상", line)
+                        self.assertIn("부양가족연금액 약 1만 7천 원 추가", line)
