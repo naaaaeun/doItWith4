@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.08 · fact-flow-08-r9-review';
-const API_BUILD = 'fact-flow-08-r9-review';
+const BUILD = '1.6.08 · fact-flow-08-r9-gate';
+const API_BUILD = 'fact-flow-08-r9-gate';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -606,12 +606,12 @@ function textSegments(text) {
   const output = [];
   let speaker = '화자 불명';
   for (const line of String(text || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean)) {
-    const heading = line.match(/^((?:(?:화자|참석자|[Ss]peaker)\s*[^:：]{1,20}|상담원|상담자|고객|직원))[:：]?$/);
+    const heading = line.match(/^((?:(?:화자|참석자|[Ss]peaker)\s*[^:：]{1,20}|상담원|상담자|상담사|상담직원|담당자|고객|직원|민원인|신청인|방문자))[:：]?$/);
     if (heading) {
       speaker = heading[1].replace(/[:：]$/, '').trim();
       continue;
     }
-    const turn = line.match(/^((?:(?:화자|참석자|[Ss]peaker)\s*[^:：]{1,20}|상담원|상담자|고객|직원))[:：]\s*(.*)$/);
+    const turn = line.match(/^((?:(?:화자|참석자|[Ss]peaker)\s*[^:：]{1,20}|상담원|상담자|상담사|상담직원|담당자|고객|직원|민원인|신청인|방문자))[:：]\s*(.*)$/);
     if (turn) speaker = turn[1].trim();
     const content = turn ? turn[2] : line;
     if (content.trim()) output.push({

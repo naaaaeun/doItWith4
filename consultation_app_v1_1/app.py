@@ -49,6 +49,8 @@ from taxonomy import (
 )
 from security import JsonBodyLimitMiddleware
 import clova_speech
+from final_gate import gate_entries
+from role_fallback import two_party_roles
 from prompts import HISTORY_INSTRUCTION, HASHTAG_INSTRUCTION
 from fact_pipeline import FACT_TYPES, collect_and_validate
 from critical_preflight import protect_final_history
@@ -67,7 +69,7 @@ ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.6.08"
-BUILD = "fact-flow-08-r9-review"
+BUILD = "fact-flow-08-r9-gate"
 
 
 @asynccontextmanager
@@ -187,7 +189,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.08-fact-flow-08-r9-review" in html
+            and "?v=1.6.08-fact-flow-08-r9-gate" in html
             and 'id="segmentList"' in html
             and 'id="historyEvidence"' in html
         )
@@ -682,7 +684,12 @@ async def transcribe(request: Request):
         drafted = clova_speech.sentence_candidates(segments)
         ambiguous = False
         reason = "length_limit"
-        if sum(len(row["text"]) for row in drafted) <= 6500:
+        # v1.6.08-r9: with exactly two voices, both are the consultation.
+        two_party = two_party_roles(drafted)
+        if two_party is not None:
+            drafted = segments = two_party
+            reason = "two_party"
+        if two_party is None and sum(len(row["text"]) for row in drafted) <= 6500:
             reason = "incomplete_roles"
             for attempt in range(2):
                 hints = [
@@ -1129,6 +1136,9 @@ def parse_summary(result, masked, terms, sources, fields):
         classifications, hashtags, tag_warnings = validate_classifications(
             output["classifications"], sources
         )
+        classifications, hashtags = drop_shadow_payment_tag(
+            classifications, hashtags, sources
+        )
         record, evidence, warnings = checked_record(
             {"record": output["record"], "evidence": output["evidence"]},
             masked,
@@ -1145,6 +1155,21 @@ def parse_summary(result, masked, terms, sources, fields):
             502, "완전한 상담이력 초안을 받지 못했습니다. 입력과 모델을 확인해 주세요."
         )
     return record, evidence, warnings, facts, classifications, hashtags
+
+
+def drop_shadow_payment_tag(classifications, hashtags, sources):
+    """An 추납/반납 consultation is not also a 지역·임의 payment one unless
+    the conversation is about that payment itself."""
+    spoken = " ".join(str(line) for line in sources.values())
+    if not re.search(r"추납|반납", spoken) or re.search(
+        r"자동\s*이체|지역\s*가입|임의\s*가입|고지서|미납|체납", spoken
+    ):
+        return classifications, hashtags
+    ids = [c.get("id") if isinstance(c, dict) else None for c in classifications]
+    if "payment-local-voluntary" not in ids or "payment-repayment-additional" not in ids:
+        return classifications, hashtags
+    kept = [c for c in classifications if not (isinstance(c, dict) and c.get("id") == "payment-local-voluntary")]
+    return kept, [tag for tag in hashtags if "임의납부" not in tag]
 
 
 def finalize_summary(draft, masked, sources, body):
@@ -1192,14 +1217,40 @@ def finalize_summary(draft, masked, sources, body):
     for item in review_items:
         item["evidence"] = [mask_pii(quote, body.terms) for quote in item["evidence"]]
         item["original"] = mask_pii(item["original"], body.terms)
+    entries = []
+    history_line(
+        record, is_complaint=body.is_complaint, hashtags=hashtags, entries=entries
+    )
+    # v1.6.08-r9: one final gate over the displayed items. It only removes,
+    # merges or restores wording taken from the selected staff utterances.
+    entries, gate_warnings = gate_entries(
+        entries, sources, evidence, is_complaint=body.is_complaint
+    )
+    warnings.extend(gate_warnings)
+    evidence = {
+        key: [mask_pii(quote, body.terms) for quote in quotes]
+        for key, quotes in evidence.items()
+    }
+    entries = [
+        {"text": mask_pii(entry["text"], body.terms), "fields": entry.get("fields", ["action"])}
+        for entry in entries
+    ]
+    tags = " ".join(dict.fromkeys(hashtags))
+    line = " / ".join(entry["text"] for entry in entries) + (
+        "\n\n" + tags if tags else ""
+    )
+    shown = {entry["text"] for entry in entries}
+    review_items = [item for item in review_items if item.get("text") in shown]
     evidence_groups = [
         {"label": FIELDS.get(key, "불만 사유"), "evidence": quotes}
         for key, quotes in evidence.items()
         if quotes
     ]
-    entries = []
-    line = history_line(
-        record, is_complaint=body.is_complaint, hashtags=hashtags, entries=entries
+    # The optional "확인 필요 사항" field alone is not a reason to warn.
+    warnings = list(
+        dict.fromkeys(
+            w for w in warnings if w != FIELDS["uncertainties"] + ": 근거 발언을 확인해 주세요."
+        )
     )
     for entry in entries:
         keys = entry.pop("fields")
