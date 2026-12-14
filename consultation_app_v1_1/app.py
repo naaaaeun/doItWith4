@@ -52,6 +52,7 @@ import clova_speech
 from prompts import HISTORY_INSTRUCTION, HASHTAG_INSTRUCTION
 from fact_pipeline import FACT_TYPES, collect_and_validate
 from critical_preflight import protect_final_history
+from consequential_facts import protect_consequential_facts
 from record_policy import (
     history_line,
     review_record_grounding,
@@ -63,7 +64,7 @@ ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.6.08"
-BUILD = "fact-flow-08-r6"
+BUILD = "fact-flow-08-r7"
 
 
 @asynccontextmanager
@@ -183,7 +184,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.08-fact-flow-08-r6" in html
+            and "?v=1.6.08-fact-flow-08-r7" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -1171,6 +1172,7 @@ def finalize_summary(draft, masked, sources, body):
     if review_record_numbers(record, masked):
         warnings.append("초안의 금액 또는 개월 수를 근거 발언에서 확인해 주세요.")
     warnings.extend(protect_final_history(record, evidence, sources))
+    warnings.extend(protect_consequential_facts(record, evidence, sources))
     line = history_line(record, is_complaint=body.is_complaint, hashtags=hashtags)
     return {
         "record": record,

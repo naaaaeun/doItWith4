@@ -187,7 +187,7 @@ const sandbox = {
       ok: true,
       json: async () => ({
         version: '1.6.08',
-        build: 'fact-flow-08-r6',
+        build: 'fact-flow-08-r7',
         assets_ready: true,
         auth_required: true,
         authenticated,
