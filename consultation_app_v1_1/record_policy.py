@@ -649,7 +649,7 @@ def append_grounded_facts(record, evidence, facts, sources):
             evidence["action"].append(source)
 
 
-def history_line(record, is_complaint=False, hashtags=()):
+def history_line(record, is_complaint=False, hashtags=(), *, entries=None):
     fields = (
         "visit_status",
         "request",
@@ -660,7 +660,8 @@ def history_line(record, is_complaint=False, hashtags=()):
     )
     prefixes = r"^(?:상담일시|방문구분|본인\s*내방\s*여부|민원\s*요지|상담\s*진행\s*내용|문의\s*유형|후속\s*일정|확인\s*필요\s*사항)\s*[:：]\s*"
     parts = []
-    seen = set()
+    seen = {}
+    part_fields = {}
 
     def informative(value):
         value = re.sub(prefixes, "", str(value or "").strip())
@@ -687,7 +688,7 @@ def history_line(record, is_complaint=False, hashtags=()):
     )
     for key in fields:
         raw = record.get(key, "") or ""
-        for item in raw.splitlines() if key == "action" else [raw]:
+        for item in raw.splitlines() if key in {"action", "uncertainties"} else [raw]:
             value = informative(item)
             if key == "visit_status" and not value:
                 value = "본인내방"
@@ -704,9 +705,14 @@ def history_line(record, is_complaint=False, hashtags=()):
                     for prior in parts
                 ):
                     continue
-            if value and normalized not in seen:
+            if not value:
+                continue
+            if normalized not in seen:
                 parts.append(value)
-                seen.add(normalized)
+                part_fields[value] = [key]
+                seen[normalized] = value
+            elif key not in part_fields[seen[normalized]]:
+                part_fields[seen[normalized]].append(key)
     # A specific, validated dependent entry makes the generic duplicate
     # redundant when both already carry the same application status.
     if any(re.search(r"1명\s*부양가족연금액\s*적용", item) for item in parts):
@@ -749,7 +755,28 @@ def history_line(record, is_complaint=False, hashtags=()):
             )
         )
         if reason:
-            parts.append("불만 사유: " + reason)
+            value = "불만 사유: " + reason
+            parts.append(value)
+            part_fields[value] = ["complaint_reason"]
+    # A plain operation heading can be removed only when a completed
+    # item has the same full subject, with no extra qualifier on the heading.
+    completed = {}
+    for value in parts:
+        match = re.fullmatch(
+            r"(.+?)(?:완료(?:됨|함)?|됐(?:다|습니다)|되었(?:다|습니다)|함|했습니다)[.。]?",
+            value,
+        )
+        if match and re.search(r"(?:접수|발송|출금|납부|처리|변경|제출)\s*$", match[1]):
+            completed[re.sub(r"\s+", "", match[1])] = value
+    for value in list(parts):
+        replacement = completed.get(re.sub(r"[\s.。]+", "", value))
+        if replacement and replacement != value:
+            part_fields[replacement].extend(
+                key for key in part_fields[value] if key not in part_fields[replacement]
+            )
+            parts.remove(value)
+    if entries is not None:
+        entries.extend({"text": value, "fields": part_fields[value]} for value in parts)
     line = " / ".join(parts)
     tags = " ".join(dict.fromkeys(hashtags))
     return line + ("\n\n" + tags if tags else "")

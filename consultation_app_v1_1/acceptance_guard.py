@@ -79,7 +79,7 @@ def acceptance_evidence(sources):
 def protect_acceptance(record, evidence, sources):
     states, mentioned = acceptance_evidence(sources)
     changed = False
-    for field in ("request", "action", "follow_up", "uncertainties"):
+    for field in ("request", "action", "category", "follow_up", "uncertainties"):
         original = record.get(field, "")
         kept = []
         removed = False

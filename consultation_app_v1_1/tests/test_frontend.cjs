@@ -187,7 +187,7 @@ const sandbox = {
       ok: true,
       json: async () => ({
         version: '1.6.08',
-        build: 'fact-flow-08-r8',
+        build: 'fact-flow-08-r9-review',
         assets_ready: true,
         auth_required: true,
         authenticated,
@@ -229,6 +229,8 @@ const sandbox = {
           record: fields,
           line: '본인내방 / 자동이체 문의 / 안내 / 납부\n\n#납부상담 #지역임의납부',
           evidence: {},
+          review_items: [{text: '새 계좌 출금일 확인 필요', evidence: ['직원: <b>원문 그대로</b>']}],
+          evidence_entries: [{text: '확인 후 전화 예정', evidence: ['직원: 확인 후 전화 예정']}],
           warnings: [],
           visit_basis: 'default',
           classifications: [{
@@ -305,6 +307,12 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   $('medianConfirmed').onchange();
   await $('summarize').click();
   assert.match($('output').value, /중위수 기준으로 가입 처리/);
+  const evidencePanel = $('historyEvidence');
+  assert.equal(evidencePanel.hidden, false);
+  assert.equal(evidencePanel.children[0].tagName, 'details');
+  assert.equal(evidencePanel.children[0].children[0].children[0].textContent, '새 계좌 출금일 확인 필요');
+  assert.equal(evidencePanel.children[0].children[1].textContent, '직원: <b>원문 그대로</b>');
+  assert.equal(evidencePanel.children[1].children[0].textContent, '확인 후 전화 예정');
   assert.match(summaryPayload.transcript, /주 상담 안내/);
   assert.match(summaryPayload.transcript, /화자 미분류: 분류되지 않았지만 남겨야 할 발언/);
   assert.doesNotMatch(summaryPayload.transcript, /잘못 묶인|옆자리 4/);

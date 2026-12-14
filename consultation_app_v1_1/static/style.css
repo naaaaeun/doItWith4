@@ -52,3 +52,14 @@
 }
 .output-editor textarea:not(:focus) { color: transparent; }
 .output-editor textarea:focus { z-index: 2; }
+
+.history-evidence {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.history-evidence details {
+  padding: 6px 0;
+}
+.history-evidence summary { cursor: pointer; }
+.history-evidence p { margin: 4px 0 0 16px; }
+.review-required { font-weight: 800; color: #9a3412; }

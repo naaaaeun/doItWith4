@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.08 · fact-flow-08-r8';
-const API_BUILD = 'fact-flow-08-r8';
+const BUILD = '1.6.08 · fact-flow-08-r9-review';
+const API_BUILD = 'fact-flow-08-r9-review';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -143,11 +143,14 @@ let medianPosition = null;
 
 function refreshOutput() {
   renderHighlights($('outputPreview'), $('output').value,
-    /\[(?:금액|개월 수) 확인 필요\]|(?:약\s*)?\d[\d,]*\s*(?:만\s*(?:[\d,]+\s*)?)?원|\d+\s*개월|(?:다음|이번)\s*달\s*말일|\d{4}년\s*\d+월\s*\d+일|\d+월\s*(?:\d+일|말일)/g,
+    /\[(?:금액|개월 수|날짜) 확인 필요\]|확인\s*필요|(?:약\s*)?\d[\d,]*\s*(?:만\s*(?:[\d,]+\s*)?)?원|\d+\s*개월|(?:다음|이번)\s*달\s*말일|\d{4}년\s*\d+월\s*\d+일|\d+월\s*(?:\d+일|말일)/g,
     'strong');
 }
 
-$('output').oninput = refreshOutput;
+$('output').oninput = () => {
+  showHistoryEvidence([]);
+  refreshOutput();
+};
 $('output').onscroll = () => {
   $('outputPreview').scrollTop = $('output').scrollTop;
 };
@@ -179,8 +182,49 @@ $('medianConfirmed').onchange = applyMedian;
 
 const savedAudio = [];
 let selectedAudio = null;
+let historyEvidence = [];
 let audioSequence = 0;
 const savedFields = ['complaint', 'medianConfirmed'];
+
+function showHistoryEvidence(items) {
+  historyEvidence = items;
+  const panel = $('historyEvidence');
+  panel.replaceChildren();
+  panel.hidden = !items.length;
+  for (const item of items) {
+    const details = document.createElement('details');
+    const title = document.createElement('summary');
+    if (item.review) {
+      const strong = document.createElement('strong');
+      strong.className = 'review-required';
+      strong.textContent = item.label;
+      title.append(strong);
+    } else {
+      title.textContent = item.label;
+    }
+    details.append(title);
+    if (item.original || item.reason) {
+      for (const [label, value] of [['보류된 초안', item.original], ['확인 이유', item.reason]]) {
+        if (!value) continue;
+        const p = document.createElement('p');
+        p.textContent = label + ' · ' + value;
+        details.append(p);
+      }
+    }
+    if (item.scope && item.evidence.length) {
+      const p = document.createElement('p');
+      p.className = 'note';
+      p.textContent = item.scope;
+      details.append(p);
+    }
+    for (const quote of item.evidence.length ? item.evidence : ['연결된 근거 발언 없음']) {
+      const p = document.createElement('p');
+      p.textContent = quote;
+      details.append(p);
+    }
+    panel.append(details);
+  }
+}
 
 function saveConsultation() {
   if (!selectedAudio) return;
@@ -190,6 +234,7 @@ function saveConsultation() {
     quality: $('qualityReport').textContent,
     raw: $('rawResponse').value,
     rawHidden: $('rawBox').hidden,
+    historyEvidence,
     evidence: Array.from($('evidence').children, item => item.textContent),
     options: savedFields.map(id => $(id).checked)
   };
@@ -242,6 +287,7 @@ function showConsultation(entry, redrawShelf = true) {
     $('qualityReport').textContent = restored.quality;
     $('rawResponse').value = restored.raw;
     $('rawBox').hidden = restored.rawHidden;
+    showHistoryEvidence(restored.historyEvidence || []);
     for (const quote of restored.evidence) {
       const p = document.createElement('p');
       p.textContent = quote;
@@ -270,6 +316,7 @@ function addAudio(audio, extension = '', duration = '00:00') {
 
 function clearResult() {
   record = null;
+  showHistoryEvidence([]);
   $('evidence').replaceChildren();
   $('output').value = '';
   medianPosition = null;
@@ -884,6 +931,14 @@ $('summarize').onclick = async () => {
     medianPosition = null;
     applyMedian();
     $('evidence').replaceChildren();
+    showHistoryEvidence([
+      ...(data.review_items || []).map(item => ({
+        label: item.text, evidence: item.evidence, original: item.original, reason: item.reason, review: true
+      })),
+      ...(data.evidence_entries || [])
+        .filter(item => !(data.review_items || []).some(review => review.text === item.text))
+        .map(item => ({label: item.text, evidence: item.evidence, scope: item.scope}))
+    ]);
     const quotes = [...new Set(Object.values(data.evidence || {}).flat())];
     for (const quote of quotes) {
       const p = document.createElement('p');

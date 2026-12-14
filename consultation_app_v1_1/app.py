@@ -54,6 +54,8 @@ from fact_pipeline import FACT_TYPES, collect_and_validate
 from critical_preflight import protect_final_history
 from consequential_facts import protect_consequential_facts
 from acceptance_guard import protect_acceptance
+from final_review import review_final_claims
+from history_review import collect_holds, hold_unverified_values, relevant_quotes
 from record_policy import (
     history_line,
     review_record_grounding,
@@ -65,7 +67,7 @@ ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
 VERSION = "1.6.08"
-BUILD = "fact-flow-08-r8"
+BUILD = "fact-flow-08-r9-review"
 
 
 @asynccontextmanager
@@ -185,8 +187,9 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.08-fact-flow-08-r8" in html
+            and "?v=1.6.08-fact-flow-08-r9-review" in html
             and 'id="segmentList"' in html
+            and 'id="historyEvidence"' in html
         )
     except OSError:
         return False
@@ -1146,6 +1149,8 @@ def parse_summary(result, masked, terms, sources, fields):
 
 def finalize_summary(draft, masked, sources, body):
     record, evidence, warnings, facts, classifications, hashtags = draft
+    draft_record = record.copy()
+    draft_evidence = {key: quotes[:] for key, quotes in evidence.items()}
     warnings.extend(review_record_grounding(record, evidence))
     warnings.extend(
         collect_and_validate(record, evidence, facts, sources, omit_routine)
@@ -1175,11 +1180,40 @@ def finalize_summary(draft, masked, sources, body):
     warnings.extend(protect_final_history(record, evidence, sources))
     warnings.extend(protect_consequential_facts(record, evidence, sources))
     warnings.extend(protect_acceptance(record, evidence, sources))
-    line = history_line(record, is_complaint=body.is_complaint, hashtags=hashtags)
+    review_items = []
+    warnings.extend(review_final_claims(record, evidence, sources, review_items))
+    hold_unverified_values(record, sources, review_items)
+    collect_holds(draft_record, record, evidence, draft_evidence, review_items)
+    # Re-mask all response evidence, including quotes added by recovery stages.
+    evidence = {
+        key: [mask_pii(quote, body.terms) for quote in quotes]
+        for key, quotes in evidence.items()
+    }
+    for item in review_items:
+        item["evidence"] = [mask_pii(quote, body.terms) for quote in item["evidence"]]
+        item["original"] = mask_pii(item["original"], body.terms)
+    evidence_groups = [
+        {"label": FIELDS.get(key, "불만 사유"), "evidence": quotes}
+        for key, quotes in evidence.items()
+        if quotes
+    ]
+    entries = []
+    line = history_line(
+        record, is_complaint=body.is_complaint, hashtags=hashtags, entries=entries
+    )
+    for entry in entries:
+        keys = entry.pop("fields")
+        quotes = list(dict.fromkeys(quote for key in keys for quote in evidence[key]))
+        refs, scope = relevant_quotes(entry["text"], quotes)
+        entry["evidence"] = refs
+        entry["scope"] = scope
     return {
         "record": record,
         "line": line,
         "evidence": evidence,
+        "evidence_groups": evidence_groups,
+        "evidence_entries": entries,
+        "review_items": review_items,
         "warnings": warnings,
         "visit_basis": basis,
         "classifications": classifications,
