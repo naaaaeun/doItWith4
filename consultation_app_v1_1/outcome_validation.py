@@ -31,7 +31,7 @@ EVENTS = {
     "rectification": r"정정|오류\s*수정|잘못된\s*내역\s*수정",
     "change": r"변경|교체",
     "debit": r"출금|인출",
-    "acceptance": r"접수|신청\s*(?:제출|처리)|청구서\s*(?:제출|처리)|신청(?=\s*(?:완료|했|[은는]?\s*없))",
+    "acceptance": r"접수|신청\s*(?:제출|처리)|청구서\s*(?:제출|처리)|신청(?=\s*(?:[이가은는]?\s*완료|했|[은는]?\s*없))",
     "payment": r"(?<!미)납부|입금|이체|수납|미납",
     "delivery": r"발송|전송|보내|보냈|송부",
     "approval": r"승인|인가",
@@ -83,7 +83,10 @@ REJOIN = re.compile(
 )
 DISPUTED_ASSERTIONS = (
     re.compile(
-        r"(?:(?:회신|답변|안내|처리)\s*)?기한(?:을|이)?\s*(?:넘(?:겼|겨|김|었)|지났|초과)"
+        r"(?:이전|지난번|기존|종전).{0,22}(?:오늘|이번|금일|현재).{0,22}(?:금액|안내액|고지액|액수)(?:이|은)?\s*(?:다르|달라|달랐|불일치|차이)"
+    ),
+    re.compile(
+        r"(?:(?:회신|답변|안내|처리)\s*)?(?:기한|예정일|약속일)(?:을|이|의|보다)?\s*(?:이미\s*)?(?:지남|넘(?:겼|겨|김|긴|기|었)|지났|지난|경과|초과|늦)"
     ),
     re.compile(r"(?:서류|자료).{0,15}재\s*제출.{0,12}(?:요구했|요청했|통지했)"),
 )
@@ -252,7 +255,9 @@ def outcome_claims(statement):
                 r"(?:했|됐|함|됨|완료)\s*[은는]\s*(?:바|적)\s*없", scope
             ):
                 status = "not_done"
-            elif PENDING.search(scope):
+            elif PENDING.search(scope) or (
+                event == "debit" and re.search(r"출금(?:이)?\s*됩니다", scope)
+            ):
                 status = "pending"
             elif re.search(r"해\s*(?:주|달라)|할까요|되나요|맞나요|[?]", scope):
                 continue

@@ -17,6 +17,7 @@ from outcome_validation import (
     values,
 )
 from record_policy import MONEY, normalize_amounts
+from explicit_facts import FAMILY, FAMILY_EXTRA, FAMILY_TOTAL
 
 PRODUCTS = {
     "old_age": r"노령\s*연금",
@@ -29,6 +30,7 @@ PRODUCTS = {
 PRODUCT = re.compile("|".join(f"(?P<{key}>{value})" for key, value in PRODUCTS.items()))
 APPLICATION = {"acceptance", "approval", "rejection", "pension_payment", "payment"}
 FIRST = re.compile(r"첫\s*지급|최초\s*지급|지급\s*개시|처음\s*지급")
+HOLIDAY_RULE = re.compile(r"(?:휴일|공휴일|주말).{0,22}(?:직전|전|앞)\s*영업일")
 RECURRING = re.compile(r"매월|매달|월마다|정기\s*지급")
 VISIT = re.compile(r"방문|내방|다시\s*(?:오|올)")
 CANCELLED_VISIT = re.compile(
@@ -47,9 +49,22 @@ OPEN = re.compile(
 )
 IDENTITY = re.compile(r"본인\s*(?:확인|인증)|신분증\s*(?:확인|검증)")
 VERIFIED = re.compile(r"완료|했습니다|했음|됐|되었|끝났|확인함|확인했")
+DEBIT_DATE = re.compile(r"출금\s*(?:예정\s*)?일|출금(?:됩니다|될|\s*예정)|출금\s*날짜")
+PAYMENT_CONFIRM_DEADLINE = re.compile(
+    r"(?:납부|입금|이체)\s*(?:여부\s*)?확인\s*(?:기한|마감|시한)|까지\s*(?:납부|입금|이체)\s*(?:여부\s*)?(?:확인|조회|점검)"
+)
+PAYMENT_DUE = re.compile(r"(?:고지(?:의)?|납부|입금|이체)\s*(?:기한|마감|시한)")
+DATE_CHECK = re.compile(r"확인|조회|문의|질문|점검|알아보")
 ACCOUNT = re.compile(r"(?:새|신규|기존)\s*계좌|자동\s*이체")
 ACCOUNT_APPLIED = re.compile(
     r"이미\s*적용|적용\s*완료|적용됐|적용됨|적용되었|적용했습니다|반영됐|반영됨"
+)
+DEPENDENT_AMOUNT = re.compile(r"부양\s*가족\s*연금(?:액)?|가산액|추가액")
+PENSION_SUM = re.compile(
+    r"합계|총\s*(?:월\s*연금액|지급액)|전체\s*(?:월\s*)?(?:연금액|지급액)"
+)
+BASE_PENSION = re.compile(
+    r"기존\s*(?:월\s*)?(?:예상액|연금액|지급액)|기본\s*(?:월\s*)?(?:연금액|지급액)"
 )
 DRAFT_PAIR = re.compile(r"(\d[\d,]*원)(?:에서|부터)\s*(\d[\d,]*원)")
 RANGE = re.compile(r"(?:변동|변경|등락)\s*범위")
@@ -119,6 +134,57 @@ def money_precision(item):
         yield amount, approx
 
 
+def is_debit_date_assertion(item):
+    return bool(
+        DEBIT_DATE.search(item.text)
+        and not DATE_CHECK.search(item.text)
+        and not re.search(r"미정|미확정|아직|않|모르|불가", item.text)
+        and not item.text.endswith("?")
+    )
+
+
+def canonical_money(text):
+    value = normalize_amounts(text)
+    if match := MONEY.search(value):
+        return match[0].replace(",", "")
+    return ""
+
+
+def family_amount_roles(spoken):
+    roles = defaultdict(set)
+    for item in spoken:
+        if not staff_notice(item) or not FAMILY.search(item.source):
+            continue
+        for role, pattern in (
+            ("dependent", FAMILY_EXTRA),
+            ("total", FAMILY_TOTAL),
+        ):
+            for match in pattern.finditer(item.source):
+                if amount := canonical_money(match[1]):
+                    roles[amount].add(role)
+        for token in BASE_PENSION.finditer(item.source):
+            if match := MONEY.search(item.source, token.end()):
+                if match.start() - token.end() <= 12:
+                    roles[canonical_money(match[0])].add("base")
+    return roles
+
+
+def amount_roles_in_clause(item):
+    labels = sorted(
+        (match.start(), group)
+        for group, pattern in (
+            ("dependent", DEPENDENT_AMOUNT),
+            ("total", PENSION_SUM),
+            ("base", BASE_PENSION),
+        )
+        for match in pattern.finditer(item.text)
+    )
+    for match in MONEY.finditer(item.text):
+        previous = [label for offset, label in labels if offset < match.start()]
+        if previous:
+            yield canonical_money(match[0]), previous[-1]
+
+
 def is_eligibility_decision(item: Statement):
     return bool(
         ELIGIBILITY.search(item.text)
@@ -148,6 +214,16 @@ def protect_final_history(record, evidence, sources):
         and ACCEPTED_OFFER.search(reply.text)
         and not ALTERNATIVE.search(item.text)
     }
+    family_roles = family_amount_roles(spoken)
+    decisions = decision_support(spoken, sources)
+    supported = defaultdict(set)
+    for turn in spoken:
+        if not turn.text.endswith("?"):
+            for label, value in labeled_values(turn.text):
+                supported[label].add(value)
+    companion = "동반" in record.get("visit_status", "") or "및 배우자" in record.get(
+        "visit_status", ""
+    )
     authoritative = [
         item for item in spoken if staff_notice(item) and not item.conditional
     ]
@@ -159,7 +235,39 @@ def protect_final_history(record, evidence, sources):
     reported_outcomes = defaultdict(set)
     eligibility = set()
     amount_precisions = defaultdict(set)
+    generic_payment_due = {
+        date: item.source
+        for item in authoritative
+        if PAYMENT_DUE.search(item.text)
+        and not PAYMENT_CONFIRM_DEADLINE.search(item.text)
+        for kind, date, _, _ in values(item)
+        if kind == "date"
+    }
+    confirmed_payment_review = {
+        date
+        for item in authoritative
+        if PAYMENT_CONFIRM_DEADLINE.search(item.text)
+        for kind, date, _, _ in values(item)
+        if kind == "date"
+    }
+    debit_dates = {
+        date
+        for item in authoritative
+        if is_debit_date_assertion(item)
+        for kind, date, _, _ in values(item)
+        if kind == "date"
+    }
     transitions = {}
+    general_holiday_source = next(
+        (
+            item.source
+            for item in spoken
+            if staff_notice(item)
+            and HOLIDAY_RULE.search(item.text)
+            and not FIRST.search(item.text)
+        ),
+        "",
+    )
     applied_account = any(
         ACCOUNT.search(item.text)
         and ACCOUNT_APPLIED.search(item.text)
@@ -223,6 +331,30 @@ def protect_final_history(record, evidence, sources):
             attributed = bool(REPORTED_PREFIX.match(item.text))
             claimed_products = products(item)
             reject = bool(counts(item) - supported_counts)
+            if not companion and COMPANION.search(item.text):
+                reject = True
+            for label, value in labeled_values(item.text):
+                group = (
+                    ("premium", "share", "support")
+                    if label in ("premium", "share", "support")
+                    else ("payment", "document", "debit")
+                )
+                if value not in supported[label] and any(
+                    value in supported[key] for key in group
+                ):
+                    reject = True
+            for match in re.finditer(
+                r"(일시납|분할납부|분납|추납)(?:으로|로)?(?:신청)?(?:선택|결정|하기로)",
+                re.sub(r"\s+", "", item.text),
+            ):
+                topic = match[1] if match[1] != "분납" else "분할납부"
+                if not decisions.get(topic) and not re.search(
+                    r"취소|보류|미희망|가능|문의", item.text
+                ):
+                    reject = True
+            for amount, role in amount_roles_in_clause(item):
+                if family_roles[amount] and role not in family_roles[amount]:
+                    reject = True
             if (
                 ACCOUNT.search(item.text)
                 and ACCOUNT_APPLIED.search(item.text)
@@ -233,6 +365,21 @@ def protect_final_history(record, evidence, sources):
             for amount, approximate in money_precision(item):
                 reject |= not approximate and amount_precisions[amount] == {True}
 
+            if (
+                general_holiday_source
+                and FIRST.search(item.text)
+                and HOLIDAY_RULE.search(item.text)
+            ):
+                if not any(
+                    staff_notice(src)
+                    and FIRST.search(src.text)
+                    and HOLIDAY_RULE.search(src.text)
+                    for src in spoken
+                ):
+                    reject = True
+                    kept.append("지급일이 휴일이면 전 영업일 지급 안내")
+                    if general_holiday_source not in evidence[field]:
+                        evidence[field].append(general_holiday_source)
             if is_identity_completed(item):
                 reject |= not identity_completed
             if is_eligibility_decision(item):
@@ -260,6 +407,18 @@ def protect_final_history(record, evidence, sources):
                 for kind, value, _, _ in values(Statement(match[0])):
                     if kind != "date":
                         continue
+                    if is_debit_date_assertion(item) and value not in debit_dates:
+                        reject = True
+                    if (
+                        PAYMENT_CONFIRM_DEADLINE.search(item.text)
+                        and value not in confirmed_payment_review
+                    ):
+                        if source := generic_payment_due.get(value):
+                            reject = True
+                            if field in {"action", "follow_up"}:
+                                kept.append(f"납부 기한 {match[0]}")
+                                if source not in evidence[field]:
+                                    evidence[field].append(source)
                     if "visit" in roles and value in cancelled:
                         reject = True
                     if "first" in roles and date_scope[value] == {"recurring"}:
@@ -297,3 +456,55 @@ def protect_final_history(record, evidence, sources):
         if removed
         else []
     )
+
+
+# Associate each quantity with its nearest preceding label in the same sentence.
+AMOUNT_LABEL = re.compile(
+    r"(?P<support>지원금|지원액|지원예상액)|(?P<share>본인부담금?|자부담)|(?P<premium>월보험료|전체보험료|총보험료)"
+)
+DATE_LABEL = re.compile(
+    r"(?P<document>(?:서류|자료)(?:를|는|을)?제출|제출기한)|(?P<payment>납부|고지기한|입금기한)|(?P<debit>출금일|출금예정|출금됩)"
+)
+COMPANION = re.compile(
+    r"동반\s*(?:내방|방문)|(?:배우자|남편|아내)\s*(?:와|과)?\s*(?:같이|함께)\s*내방"
+)
+
+
+def labeled_values(text):
+    compact = re.sub(r"\s+", "", text)
+    for match in MONEY.finditer(compact):
+        labels = list(AMOUNT_LABEL.finditer(compact, 0, match.start()))
+        if labels and match.start() - labels[-1].end() < 12:
+            yield labels[-1].lastgroup, canonical_money(match[0])
+    for part in re.split(r"[,;]|하고|이며|이고", compact):
+        labels = {m.lastgroup for m in DATE_LABEL.finditer(part)}
+        if len(labels) == 1:
+            for date in DATE_TOKEN.finditer(part):
+                yield next(iter(labels)), date[0]
+
+
+def decision_support(spoken, sources):
+    from fact_pipeline import customer_decisions, choices
+
+    confirmed = customer_decisions(sources)
+    for i, item in enumerate(spoken):
+        if item.role != "staff":
+            continue
+        reply = spoken[i + 1] if i + 1 < len(spoken) else None
+        accepted = (
+            reply
+            and reply.role == "customer"
+            and re.fullmatch(
+                r"(?:네|예|네\s*그렇게\s*해주세요|그렇게\s*해주세요)[.! ]*", reply.text
+            )
+        )
+        if (
+            accepted
+            and item.text.endswith("?")
+            and re.search(r"신청|접수|진행|하시겠", item.text)
+        ) or re.search(r"접수했습니다|신청하셨|선택하셨", item.text):
+            topics = choices(re.sub(r"\s+", "", item.text))
+            if not {"일시납", "분할납부"} <= topics:
+                for topic in topics:
+                    confirmed.setdefault(topic, True)
+    return confirmed

@@ -44,6 +44,12 @@ def visit_label(value, evidence, transcript, mode="auto"):
         )
         if line:
             return label, [line], "speech"
+    if value == "동반내방" and not any(
+        re.search(r"같이|함께|동반|동행|모시고|두 분이", quote)
+        and not re.search(r"오지 않|못 왔|혼자 왔|집에 있", quote)
+        for quote in evidence
+    ):
+        return "본인내방", [], "default"
     if value in {"대리내방", "동반내방", "전화상담"} and evidence:
         return value, evidence, "speech"
     # Workflow default, not a claim that identity was verified.

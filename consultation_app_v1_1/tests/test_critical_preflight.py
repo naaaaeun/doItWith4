@@ -101,7 +101,7 @@ def scenarios():
         )
 
 
-def call(client, transcript, draft, complaint=False, previous=None):
+def call(client, transcript, draft, complaint=False, previous=None, facts=None):
     sources = source_rows(transcript)
     if previous is None:
         record = dict.fromkeys(FIELDS, "")
@@ -129,6 +129,7 @@ def call(client, transcript, draft, complaint=False, previous=None):
                 "message": {
                     "content": json.dumps(
                         {
+                            "facts": facts or [],
                             "record": record,
                             "evidence": evidence,
                             "classifications": classifications,
@@ -190,6 +191,51 @@ class CriticalPreflightTests(unittest.TestCase):
                 "\n".join(json.dumps(row, ensure_ascii=False) for row in audit) + "\n",
                 encoding="utf-8",
             )
+
+    def test_dependent_amount_stays_separate_from_total_and_base(self):
+        with TestClient(app) as client:
+            for index in range(10):
+                base = f"{780000 + 5000 * index:,}원"
+                total = f"{805000 + 5000 * index:,}원"
+                transcript = (
+                    "고객: 노령연금 청구하면서 배우자 부양 적용을 확인해 주세요.\n"
+                    "직원: 배우자 한 분의 부양가족연금액을 적용해 접수합니다. "
+                    f"기존 예상액은 월 {base}, 추가액은 25,000원, 합계는 월 {total}입니다."
+                )
+                for bad in (f"부양가족연금액은 {total}", f"월 합계는 {base}"):
+                    with self.subTest(bad=bad):
+                        result = call(
+                            client, transcript, f"{bad}\n월 합계 {total} 지급 예상"
+                        )
+                        self.assertEqual(result.status_code, 200, result.text)
+                        output = result.json()["line"]
+                        self.assertNotIn(bad, output)
+                        self.assertIn(f"월 합계 {total} 지급 예상", output)
+                        self.assertIn("25,000원 추가", output)
+
+    def test_checking_a_date_does_not_establish_a_debit_date(self):
+        with TestClient(app) as client:
+            for day in range(10, 20):
+                date = f"4월 {day}일"
+                expected = f"{date} 새 계좌 출금일 확인"
+                source = (
+                    "직원: 자동이체 계좌 변경 접수했습니다.\n"
+                    "고객: 새 계좌 출금일은요?\n"
+                    f"직원: {date}에 확인해 주세요."
+                )
+                for wrong in (
+                    f"새 계좌의 출금일을 {date}로 안내함",
+                    f"{date} 출금 예정",
+                ):
+                    with self.subTest(wrong=wrong):
+                        result = call(client, source, f"{wrong}\n{expected}")
+                        self.assertEqual(result.status_code, 200, result.text)
+                        line = result.json()["line"]
+                        self.assertNotIn(wrong, line)
+                        self.assertIn(expected, line)
+            confirmed = "마지막 보험료 출금 예정일은 12월 10일입니다."
+            result = call(client, "직원: " + confirmed, confirmed)
+            self.assertIn(confirmed, result.json()["line"])
 
     def test_replay_known_and_new_failures(self):
         fixtures = json.loads(

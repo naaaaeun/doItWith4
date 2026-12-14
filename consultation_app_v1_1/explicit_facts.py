@@ -84,6 +84,10 @@ CONTRIBUTION_MONTHLY = re.compile(
     r"(?:월\s*보험료|산정\s*기준\s*(?:월\s*)?보험료|(?:추납\s*)?기준\s*월\s*보험료)"
     r"(?:은|는|이|가)?\s*(?:정확히\s*)?(" + AMOUNT + r")"
 )
+PREMIUM_EFFECTIVE = re.compile(
+    r"월\s*보험료(?:는|가)?\s*(?P<amount>" + AMOUNT + r")(?:은|는|이|가)?\s*"
+    r"(?P<period>(?:\d{1,2}\s*월분?|다음\s*달|이번\s*달)부터)\s*적용\s*예정"
+)
 CATCH_UP = re.compile(
     r"(?:추납|추후\s*납부)(?:할\s*수\s*있는|\s*가능(?:한)?)?\s*"
     r"(?:한도|기간|개월\s*수)?(?:은|는|이|가)?\s*(?:최대\s*)?(" + COUNT + r")"
@@ -203,6 +207,17 @@ def recover_explicit_facts(record, evidence, sources):
                     )
                 )
         if staff_notice(item) and not item.conditional:
+            if match := PREMIUM_EFFECTIVE.search(item.text):
+                value = match["period"]
+                amount = match["amount"]
+                entries["premium_effective"].append(
+                    Fact(
+                        value,
+                        f"월 보험료 {amount} {value} 적용 예정",
+                        item.source,
+                        r"보험료.*적용",
+                    )
+                )
             if match := APPROX_TOTAL.search(item.text):
                 value = match["amount"]
                 entries["estimated_total"].append(

@@ -1,6 +1,7 @@
 """상담이음 API: 인증된 메모리 녹음 분석, 근거 기반 상담이력·해시태그."""
 
 import asyncio
+from time import perf_counter
 import ast
 import json
 import math
@@ -17,7 +18,7 @@ from pathlib import Path
 from typing import Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.responses import FileResponse
@@ -49,16 +50,10 @@ from taxonomy import (
 from security import JsonBodyLimitMiddleware
 import clova_speech
 from prompts import HISTORY_INSTRUCTION, HASHTAG_INSTRUCTION
-from outcome_validation import protect_critical_outcomes
-from explicit_facts import recover_explicit_facts
+from fact_pipeline import FACT_TYPES, collect_and_validate
 from critical_preflight import protect_final_history
 from record_policy import (
-    append_grounded_facts,
-    concise_action,
-    fix_outcome_claims,
     history_line,
-    recover_outcome_details,
-    retain_explicit_details,
     review_record_grounding,
     review_record_numbers,
     visit_label,
@@ -67,14 +62,19 @@ from record_policy import (
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.6.07"
-BUILD = "critical-preflight"
+VERSION = "1.6.08"
+BUILD = "fact-flow-08-r5"
 
 
 @asynccontextmanager
 async def lifespan(application):
     check_public_config()
-    yield
+    async with httpx.AsyncClient(timeout=600) as client:
+        application.state.summary_client = client
+        try:
+            yield
+        finally:
+            del application.state.summary_client
 
 
 app = FastAPI(
@@ -183,7 +183,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.07-critical-preflight" in html
+            and "?v=1.6.08-fact-flow-08-r5" in html
             and 'id="segmentList"' in html
         )
     except OSError:
@@ -300,13 +300,14 @@ async def api_call(payload):
     try:
         reserve_api_call()
         payload["max_completion_tokens"] = 3000
-        async with httpx.AsyncClient(
-            timeout=600,
-            headers={"Authorization": f"Bearer {key}", "Accept-Encoding": "identity"},
-        ) as client:
-            res = await client.post(
-                "https://api.openai.com/v1/chat/completions", json=payload
-            )
+        headers = {"Authorization": f"Bearer {key}", "Accept-Encoding": "identity"}
+        url = "https://api.openai.com/v1/chat/completions"
+        client = getattr(app.state, "summary_client", None)
+        if client is None:
+            async with httpx.AsyncClient(timeout=600, headers=headers) as client:
+                res = await client.post(url, json=payload)
+        else:
+            res = await client.post(url, json=payload, headers=headers)
         if res.status_code >= 400:
             messages = {
                 401: "API 키 또는 권한을 확인해 주세요.",
@@ -1041,14 +1042,7 @@ def checked_record(
     return record, evidence, warnings
 
 
-@app.post("/api/summary")
-async def summary(body: SummaryRequest, request: Request):
-    require_access(request)
-    if not body.reviewed:
-        raise HTTPException(400, "개인정보와 대상 화자를 먼저 확인해 주세요.")
-    masked = mask_pii(body.transcript, body.terms)
-    if not masked.strip():
-        raise HTTPException(400, "대상 대화를 입력해 주세요.")
+def summary_request(sources, is_complaint):
     instruction = HISTORY_INSTRUCTION + json.dumps(FIELDS, ensure_ascii=False)
     fields = dict(FIELDS)
     schema = copy.deepcopy(SCHEMA)
@@ -1057,7 +1051,7 @@ async def summary(body: SummaryRequest, request: Request):
     instruction += (
         " " + HASHTAG_INSTRUCTION + json.dumps(taxonomy_payload(), ensure_ascii=False)
     )
-    if body.is_complaint:
+    if is_complaint:
         fields["complaint_reason"] = "불만 사유"
         instruction += " 이 상담은 불만 민원으로 지정되었다. complaint_reason에는 선택된 발언에 실제로 나타난 구체적인 불만 원인만 요약한다. 말투나 불만 체크 자체를 근거로 잘못·책임·감정을 추정하지 마라. 원인 발언이 없으면 빈 문자열, 근거는 빈 배열이다."
         schema["properties"]["record"]["properties"]["complaint_reason"] = {
@@ -1069,7 +1063,6 @@ async def summary(body: SummaryRequest, request: Request):
             "items": {"type": "string"},
         }
         schema["properties"]["evidence"]["required"].append("complaint_reason")
-    sources = source_rows(masked)
     reference = {"type": "string"}
     if len(sources) <= 900:
         reference["enum"] = list(sources)
@@ -1084,10 +1077,11 @@ async def summary(body: SummaryRequest, request: Request):
             "type": "object",
             "properties": {
                 "text": {"type": "string"},
+                "kind": {"type": "string", "enum": list(FACT_TYPES)},
                 "quote": {"type": "string"},
                 "source_id": {"$ref": "#/$defs/source_ref"},
             },
-            "required": ["text", "quote", "source_id"],
+            "required": ["text", "quote", "source_id", "kind"],
             "additionalProperties": False,
         },
     }
@@ -1096,24 +1090,26 @@ async def summary(body: SummaryRequest, request: Request):
         [{"id": key, "text": value} for key, value in sources.items()],
         ensure_ascii=False,
     )
-    result = await api_call(
-        {
-            "model": os.getenv("SUMMARY_MODEL", "gpt-4o-mini"),
-            "store": False,
-            "messages": [
-                {"role": "system", "content": instruction},
-                {"role": "user", "content": source_payload},
-            ],
-            "response_format": {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": "consultation_record",
-                    "strict": True,
-                    "schema": schema,
-                },
+    payload = {
+        "model": os.getenv("SUMMARY_MODEL", "gpt-4o-mini"),
+        "store": False,
+        "messages": [
+            {"role": "system", "content": instruction},
+            {"role": "user", "content": source_payload},
+        ],
+        "response_format": {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "consultation_record",
+                "strict": True,
+                "schema": schema,
             },
-        }
-    )
+        },
+    }
+    return fields, payload
+
+
+def parse_summary(result, masked, terms, sources, fields):
     try:
         choice = result["choices"][0]
         if choice.get("finish_reason") != "stop":
@@ -1131,26 +1127,27 @@ async def summary(body: SummaryRequest, request: Request):
         record, evidence, warnings = checked_record(
             {"record": output["record"], "evidence": output["evidence"]},
             masked,
-            body.terms,
+            terms,
             sources,
             fields,
         )
         warnings.extend(tag_warnings)
-        warnings.extend(review_record_grounding(record, evidence))
-        append_grounded_facts(record, evidence, output.get("facts", []), sources)
+        facts = output.get("facts", [])
+        if not isinstance(facts, list):
+            raise ValueError()
     except (ValueError, TypeError, KeyError, IndexError):
         raise HTTPException(
             502, "완전한 상담이력 초안을 받지 못했습니다. 입력과 모델을 확인해 주세요."
         )
-    action = "\n".join(
-        item for line in record["action"].splitlines() if (item := omit_routine(line))
+    return record, evidence, warnings, facts, classifications, hashtags
+
+
+def finalize_summary(draft, masked, sources, body):
+    record, evidence, warnings, facts, classifications, hashtags = draft
+    warnings.extend(review_record_grounding(record, evidence))
+    warnings.extend(
+        collect_and_validate(record, evidence, facts, sources, omit_routine)
     )
-    record["action"] = concise_action(action) or "주요 안내 내용 확인 필요"
-    retain_explicit_details(record, evidence, sources)
-    warnings.extend(fix_outcome_claims(record, evidence, sources))
-    recover_outcome_details(record, evidence, sources)
-    warnings.extend(protect_critical_outcomes(record, evidence, sources))
-    recover_explicit_facts(record, evidence, sources)
     unsupported = set(unsupported_benefit_labels(record["category"], sources))
     if unsupported:
         record["category"] = " · ".join(
@@ -1184,3 +1181,25 @@ async def summary(body: SummaryRequest, request: Request):
         "classifications": classifications,
         "hashtags": hashtags,
     }
+
+
+@app.post("/api/summary")
+async def summary(body: SummaryRequest, request: Request, response: Response):
+    require_access(request)
+    if not body.reviewed:
+        raise HTTPException(400, "개인정보와 대상 화자를 먼저 확인해 주세요.")
+    masked = mask_pii(body.transcript, body.terms)
+    if not masked.strip():
+        raise HTTPException(400, "대상 대화를 입력해 주세요.")
+    sources = source_rows(masked)
+    fields, payload = summary_request(sources, body.is_complaint)
+    start = perf_counter()
+    result = await api_call(payload)
+    after_model = perf_counter()
+    draft = parse_summary(result, masked, body.terms, sources, fields)
+    output = finalize_summary(draft, masked, sources, body)
+    response.headers["Server-Timing"] = (
+        f"model;dur={(after_model - start) * 1000:.1f}, "
+        f"postprocess;dur={(perf_counter() - after_model) * 1000:.1f}"
+    )
+    return output
