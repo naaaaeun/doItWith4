@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.08 · fact-flow-08-r7';
-const API_BUILD = 'fact-flow-08-r7';
+const BUILD = '1.6.08 · fact-flow-08-r8';
+const API_BUILD = 'fact-flow-08-r8';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
