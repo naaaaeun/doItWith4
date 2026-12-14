@@ -186,8 +186,8 @@ const sandbox = {
     if (url === '/api/status') return {
       ok: true,
       json: async () => ({
-        version: '1.6.08',
-        build: 'fact-flow-08-r9-gate',
+        version: '1.7.0',
+        build: 'release',
         assets_ready: true,
         auth_required: true,
         authenticated,
@@ -227,11 +227,12 @@ const sandbox = {
         ok: true,
         json: async () => ({
           record: fields,
-          line: '본인내방 / 자동이체 문의 / 안내 / 납부\n\n#납부상담 #지역임의납부',
+          line: '본인내방 / 자동이체 문의 / 새 계좌 출금일 확인 필요 / 확인 후 전화 예정 / 납부\n\n#납부상담 #지역임의납부',
           evidence: {},
           review_items: [{text: '새 계좌 출금일 확인 필요', evidence: ['직원: <b>원문 그대로</b>']}],
           evidence_entries: [{text: '확인 후 전화 예정', evidence: ['직원: 확인 후 전화 예정']}],
           warnings: [],
+          meta: {version: '1.7.0', build: 'release', model: 'gpt-4o-mini', prompt_version: 'ab12cd34', generated_at: '2026-12-14 23:40'},
           visit_basis: 'default',
           classifications: [{
             id: 'payment-local-voluntary',
@@ -308,11 +309,34 @@ vm.runInContext(fs.readFileSync('static/app.js', 'utf8'), sandbox);
   await $('summarize').click();
   assert.match($('output').value, /중위수 기준으로 가입 처리/);
   const evidencePanel = $('historyEvidence');
+  assert.equal(evidencePanel.hidden, true);
+  const chip = text => $('historyItems').children.find(x => x.dataset?.text === text);
+  assert.equal($('historyItems').children.filter(x => x.tagName === 'button').length, 6);
+  assert.match(chip('새 계좌 출금일 확인 필요').className, /review/);
+  chip('새 계좌 출금일 확인 필요').click();
   assert.equal(evidencePanel.hidden, false);
-  assert.equal(evidencePanel.children[0].tagName, 'details');
-  assert.equal(evidencePanel.children[0].children[0].children[0].textContent, '새 계좌 출금일 확인 필요');
-  assert.equal(evidencePanel.children[0].children[1].textContent, '직원: <b>원문 그대로</b>');
-  assert.equal(evidencePanel.children[1].children[0].textContent, '확인 후 전화 예정');
+  assert.equal(evidencePanel.children[0].textContent, '새 계좌 출금일 확인 필요');
+  assert.equal(evidencePanel.children[1].textContent, '직원: <b>원문 그대로</b>');
+  chip('확인 후 전화 예정').click();
+  assert.equal(evidencePanel.children[1].textContent, '직원: 확인 후 전화 예정');
+  chip('확인 후 전화 예정').click();
+  assert.equal(evidencePanel.hidden, true);
+  assert.equal($('historyTags').textContent, '#납부상담 #지역임의납부');
+  assert.equal($('draftMeta').textContent, '생성 2026-12-14 23:40 · gpt-4o-mini · 프롬프트 ab12cd34 · v1.7.0');
+  assert.equal($('historyEditor').hidden, true);
+  $('edit').click();
+  assert.equal($('historyEditor').hidden, false);
+  assert.equal($('historyView').hidden, true);
+  assert.equal($('edit').textContent, '수정 완료');
+  const beforeEdit = $('output').value;
+  $('output').value = beforeEdit.replace('확인 후 전화 예정', '내일 전화 안내');
+  $('output').oninput();
+  $('edit').click();
+  assert.equal($('historyView').hidden, false);
+  chip('내일 전화 안내').click();
+  assert.match(evidencePanel.children[1].textContent, /연결된 근거 발언이 없습니다/);
+  $('output').value = beforeEdit;
+  $('output').oninput();
   assert.match(summaryPayload.transcript, /주 상담 안내/);
   assert.match(summaryPayload.transcript, /화자 미분류: 분류되지 않았지만 남겨야 할 발언/);
   assert.doesNotMatch(summaryPayload.transcript, /잘못 묶인|옆자리 4/);

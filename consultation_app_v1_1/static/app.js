@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
-const BUILD = '1.6.08 · fact-flow-08-r9-gate';
-const API_BUILD = 'fact-flow-08-r9-gate';
+const BUILD = '1.7.0 · release';
+const API_BUILD = 'release';
 let devUploadEnabled = false;
 let uploadedExtension = '';
 let termRules = [{
@@ -73,7 +73,7 @@ async function refreshStatus() {
     $('devUpload').hidden = !devUploadEnabled;
     if (!devUploadEnabled) $('devUpload').open = false;
     termRules = s.term_rules || termRules;
-    serverCompatible = s.version === '1.6.08' && s.build === API_BUILD && s.assets_ready === true;
+    serverCompatible = s.version === '1.7.0' && s.build === API_BUILD && s.assets_ready === true;
     const alert = $('versionAlert');
     alert.hidden = serverCompatible;
     alert.textContent = serverCompatible ? '' : `배포 확인 필요 · 화면 ${BUILD} / 서버 ${s.version} (${s.build||'이전 빌드'}). app.py와 static 폴더 전체를 같은 앱 경로에 올린 뒤 다시 배포하세요.`;
@@ -141,15 +141,16 @@ const enrollment = /(?<!(?:중위수 기준으로 |미|안 ))(?<![가-힣])(?:(?
 const medianPrefix = '중위수 기준으로 ';
 let medianPosition = null;
 
+const keyFacts = /\[(?:금액|개월 수|날짜) 확인 필요\]|확인\s*필요|(?:약\s*)?\d[\d,]*\s*(?:만\s*(?:[\d,]+\s*)?)?원|\d+\s*개월|(?:다음|이번)\s*달\s*말일|\d{2,4}년\s*\d+월\s*(?:\d+일|말일)|\d+월\s*(?:\d+일|말일)/g;
+
 function refreshOutput() {
-  renderHighlights($('outputPreview'), $('output').value,
-    /\[(?:금액|개월 수|날짜) 확인 필요\]|확인\s*필요|(?:약\s*)?\d[\d,]*\s*(?:만\s*(?:[\d,]+\s*)?)?원|\d+\s*개월|(?:다음|이번)\s*달\s*말일|\d{4}년\s*\d+월\s*\d+일|\d+월\s*(?:\d+일|말일)/g,
-    'strong');
+  renderHighlights($('outputPreview'), $('output').value, keyFacts, 'strong');
+  renderHistoryItems();
 }
 
 $('output').oninput = () => {
-  showHistoryEvidence([]);
   refreshOutput();
+  $('copy').disabled = !$('output').value.trim();
 };
 $('output').onscroll = () => {
   $('outputPreview').scrollTop = $('output').scrollTop;
@@ -183,47 +184,113 @@ $('medianConfirmed').onchange = applyMedian;
 const savedAudio = [];
 let selectedAudio = null;
 let historyEvidence = [];
+let draftMeta = null;
 let audioSequence = 0;
 const savedFields = ['complaint', 'medianConfirmed'];
 
+let activeHistoryItem = null;
+let editing = false;
+
+function splitHistory(value) {
+  const at = value.indexOf('\n\n');
+  const body = at < 0 ? value : value.slice(0, at);
+  return {
+    items: body.split(/\s+\/\s+/).map(text => text.trim()).filter(Boolean),
+    tags: at < 0 ? '' : value.slice(at + 2).trim()
+  };
+}
+
+function evidenceFor(text) {
+  return historyEvidence.find(item => item.label.trim() === text) ||
+    historyEvidence.find(item => item.label.trim() && text.endsWith(item.label.trim()));
+}
+
+function renderHistoryItems() {
+  const box = $('historyItems');
+  const {items, tags} = splitHistory($('output').value);
+  if (activeHistoryItem !== null && !items.includes(activeHistoryItem)) hideEvidence();
+  if (!items.length) {
+    const hint = document.createElement('span');
+    hint.className = 'muted';
+    hint.textContent = '상담이력을 생성하면 항목을 눌러 근거 발언을 확인할 수 있습니다.';
+    box.replaceChildren(hint);
+  } else {
+    const parts = [];
+    items.forEach((text, index) => {
+      if (index) {
+        const sep = document.createElement('span');
+        sep.className = 'history-sep';
+        sep.textContent = ' / ';
+        parts.push(sep);
+      }
+      const item = evidenceFor(text);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'history-item' + (item?.review ? ' review' : '') + (item ? '' : ' edited') +
+        (text === activeHistoryItem ? ' active' : '');
+      button.dataset.text = text;
+      renderHighlights(button, text, keyFacts, 'strong');
+      button.onclick = () => (activeHistoryItem === text ? hideEvidence() : showEvidence(text));
+      parts.push(button);
+    });
+    box.replaceChildren(...parts);
+  }
+  $('historyTags').textContent = tags;
+}
+
+function hideEvidence() {
+  activeHistoryItem = null;
+  $('historyEvidence').replaceChildren();
+  $('historyEvidence').hidden = true;
+}
+
+function showEvidence(text) {
+  activeHistoryItem = text;
+  const item = evidenceFor(text);
+  const panel = $('historyEvidence');
+  const title = document.createElement('p');
+  title.className = 'evidence-title' + (item?.review ? ' review-required' : '');
+  title.textContent = text;
+  const parts = [title];
+  const line = (content, className = '') => {
+    const p = document.createElement('p');
+    p.className = className;
+    p.textContent = content;
+    parts.push(p);
+  };
+  if (!item) {
+    line('연결된 근거 발언이 없습니다. 직접 수정한 문구는 근거와 연결되지 않습니다.', 'note');
+  } else {
+    if (item.original) line('보류된 초안 · ' + item.original);
+    if (item.reason) line('확인 이유 · ' + item.reason);
+    if (item.scope && item.evidence.length) line(item.scope, 'note');
+    for (const quote of item.evidence.length ? item.evidence : ['연결된 근거 발언 없음']) line(quote);
+  }
+  panel.replaceChildren(...parts);
+  panel.hidden = false;
+  renderHistoryItems();
+}
+
+function setEditing(flag) {
+  editing = flag;
+  $('historyEditor').hidden = !flag;
+  $('historyView').hidden = flag;
+  $('edit').textContent = flag ? '수정 완료' : '수정하기';
+  if (flag) {
+    hideEvidence();
+    $('output').focus();
+  } else {
+    refreshOutput();
+  }
+}
+
+$('edit').onclick = () => setEditing(!editing);
+setEditing(false);
+
 function showHistoryEvidence(items) {
   historyEvidence = items;
-  const panel = $('historyEvidence');
-  panel.replaceChildren();
-  panel.hidden = !items.length;
-  for (const item of items) {
-    const details = document.createElement('details');
-    const title = document.createElement('summary');
-    if (item.review) {
-      const strong = document.createElement('strong');
-      strong.className = 'review-required';
-      strong.textContent = item.label;
-      title.append(strong);
-    } else {
-      title.textContent = item.label;
-    }
-    details.append(title);
-    if (item.original || item.reason) {
-      for (const [label, value] of [['보류된 초안', item.original], ['확인 이유', item.reason]]) {
-        if (!value) continue;
-        const p = document.createElement('p');
-        p.textContent = label + ' · ' + value;
-        details.append(p);
-      }
-    }
-    if (item.scope && item.evidence.length) {
-      const p = document.createElement('p');
-      p.className = 'note';
-      p.textContent = item.scope;
-      details.append(p);
-    }
-    for (const quote of item.evidence.length ? item.evidence : ['연결된 근거 발언 없음']) {
-      const p = document.createElement('p');
-      p.textContent = quote;
-      details.append(p);
-    }
-    panel.append(details);
-  }
+  hideEvidence();
+  renderHistoryItems();
 }
 
 function saveConsultation() {
@@ -235,6 +302,7 @@ function saveConsultation() {
     raw: $('rawResponse').value,
     rawHidden: $('rawBox').hidden,
     historyEvidence,
+    draftMeta,
     evidence: Array.from($('evidence').children, item => item.textContent),
     options: savedFields.map(id => $(id).checked)
   };
@@ -288,6 +356,7 @@ function showConsultation(entry, redrawShelf = true) {
     $('rawResponse').value = restored.raw;
     $('rawBox').hidden = restored.rawHidden;
     showHistoryEvidence(restored.historyEvidence || []);
+    showDraftMeta(restored.draftMeta);
     for (const quote of restored.evidence) {
       const p = document.createElement('p');
       p.textContent = quote;
@@ -314,8 +383,17 @@ function addAudio(audio, extension = '', duration = '00:00') {
   $('audioShelf').scrollTop = 0;
 }
 
+function showDraftMeta(meta) {
+  draftMeta = meta || null;
+  $('draftMeta').textContent = meta
+    ? `생성 ${meta.generated_at} · ${meta.model} · 프롬프트 ${meta.prompt_version} · v${meta.version}`
+    : '';
+}
+
 function clearResult() {
   record = null;
+  showDraftMeta(null);
+  if (editing) setEditing(false);
   showHistoryEvidence([]);
   $('evidence').replaceChildren();
   $('output').value = '';
@@ -928,6 +1006,7 @@ $('summarize').onclick = async () => {
     if (version !== epoch) return;
       record = data.record;
     $('output').value = data.line;
+    showDraftMeta(data.meta);
     medianPosition = null;
     applyMedian();
     $('evidence').replaceChildren();

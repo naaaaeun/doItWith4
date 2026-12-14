@@ -1,6 +1,9 @@
 """상담이음 API: 인증된 메모리 녹음 분석, 근거 기반 상담이력·해시태그."""
 
 import asyncio
+import hashlib
+import logging
+from datetime import datetime, timedelta, timezone
 from time import perf_counter
 import ast
 import json
@@ -68,8 +71,14 @@ from record_policy import (
 ROOT = Path(__file__).parent
 MAX_BYTES = 20 * 1024 * 1024
 MAX_SECONDS = 900
-VERSION = "1.6.08"
-BUILD = "fact-flow-08-r9-gate"
+VERSION = "1.7.0"
+BUILD = "release"
+SUMMARY_TIMEOUT = 90
+PROMPT_VERSION = hashlib.sha256(
+    (HISTORY_INSTRUCTION + HASHTAG_INSTRUCTION).encode("utf-8")
+).hexdigest()[:8]
+KST = timezone(timedelta(hours=9))
+LOG = logging.getLogger("consultation")
 
 
 @asynccontextmanager
@@ -157,6 +166,15 @@ async def secure_response(request: Request, call_next):
                 response = await call_next(request)
         else:
             response = await call_next(request)
+    except Exception as error:  # noqa: BLE001 - last line of defence
+        # Log only where and what kind of failure: never the transcript or the code.
+        LOG.error("unhandled %s on %s", type(error).__name__, request.url.path)
+        response = JSONResponse(
+            {
+                "detail": "처리 중 오류가 발생했습니다. 입력한 내용은 그대로 두고 잠시 후 다시 시도해 주세요."
+            },
+            status_code=500,
+        )
     finally:
         current_user.reset(token)
     return harden(response)
@@ -189,7 +207,7 @@ def assets_ready():
                     js,
                 )
             )
-            and "?v=1.6.08-fact-flow-08-r9-gate" in html
+            and "?v=1.7.0-release" in html
             and 'id="segmentList"' in html
             and 'id="historyEvidence"' in html
         )
@@ -684,7 +702,7 @@ async def transcribe(request: Request):
         drafted = clova_speech.sentence_candidates(segments)
         ambiguous = False
         reason = "length_limit"
-        # v1.6.08-r9: with exactly two voices, both are the consultation.
+        # v1.7.0: with exactly two voices, both are the consultation.
         two_party = two_party_roles(drafted)
         if two_party is not None:
             drafted = segments = two_party
@@ -1166,9 +1184,16 @@ def drop_shadow_payment_tag(classifications, hashtags, sources):
     ):
         return classifications, hashtags
     ids = [c.get("id") if isinstance(c, dict) else None for c in classifications]
-    if "payment-local-voluntary" not in ids or "payment-repayment-additional" not in ids:
+    if (
+        "payment-local-voluntary" not in ids
+        or "payment-repayment-additional" not in ids
+    ):
         return classifications, hashtags
-    kept = [c for c in classifications if not (isinstance(c, dict) and c.get("id") == "payment-local-voluntary")]
+    kept = [
+        c
+        for c in classifications
+        if not (isinstance(c, dict) and c.get("id") == "payment-local-voluntary")
+    ]
     return kept, [tag for tag in hashtags if "임의납부" not in tag]
 
 
@@ -1221,8 +1246,9 @@ def finalize_summary(draft, masked, sources, body):
     history_line(
         record, is_complaint=body.is_complaint, hashtags=hashtags, entries=entries
     )
-    # v1.6.08-r9: one final gate over the displayed items. It only removes,
-    # merges or restores wording taken from the selected staff utterances.
+    # v1.7.0: one final gate over the displayed items. It removes unsupported
+    # items, restores staff statements in their own words, merges repeats and
+    # writes relative dates as calendar dates.
     entries, gate_warnings = gate_entries(
         entries, sources, evidence, is_complaint=body.is_complaint
     )
@@ -1232,7 +1258,10 @@ def finalize_summary(draft, masked, sources, body):
         for key, quotes in evidence.items()
     }
     entries = [
-        {"text": mask_pii(entry["text"], body.terms), "fields": entry.get("fields", ["action"])}
+        {
+            "text": mask_pii(entry["text"], body.terms),
+            "fields": entry.get("fields", ["action"]),
+        }
         for entry in entries
     ]
     tags = " ".join(dict.fromkeys(hashtags))
@@ -1249,7 +1278,9 @@ def finalize_summary(draft, masked, sources, body):
     # The optional "확인 필요 사항" field alone is not a reason to warn.
     warnings = list(
         dict.fromkeys(
-            w for w in warnings if w != FIELDS["uncertainties"] + ": 근거 발언을 확인해 주세요."
+            w
+            for w in warnings
+            if w != FIELDS["uncertainties"] + ": 근거 발언을 확인해 주세요."
         )
     )
     for entry in entries:
@@ -1283,10 +1314,25 @@ async def summary(body: SummaryRequest, request: Request, response: Response):
     sources = source_rows(masked)
     fields, payload = summary_request(sources, body.is_complaint)
     start = perf_counter()
-    result = await api_call(payload)
+    try:
+        async with asyncio.timeout(SUMMARY_TIMEOUT):
+            result = await api_call(payload)
+    except TimeoutError:
+        raise HTTPException(
+            504,
+            "AI 응답이 지연되고 있습니다. 전사는 그대로 두고 잠시 후 다시 생성해 주세요.",
+        )
     after_model = perf_counter()
     draft = parse_summary(result, masked, body.terms, sources, fields)
     output = finalize_summary(draft, masked, sources, body)
+    # Which model, prompt and build produced this draft, for later review.
+    output["meta"] = {
+        "version": VERSION,
+        "build": BUILD,
+        "model": payload.get("model"),
+        "prompt_version": PROMPT_VERSION,
+        "generated_at": datetime.now(KST).strftime("%Y-%m-%d %H:%M"),
+    }
     response.headers["Server-Timing"] = (
         f"model;dur={(after_model - start) * 1000:.1f}, "
         f"postprocess;dur={(perf_counter() - after_model) * 1000:.1f}"

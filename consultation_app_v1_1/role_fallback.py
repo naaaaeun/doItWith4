@@ -1,4 +1,4 @@
-"""Speaker-level role assignment for a two-person consultation (v1.6.08-r9).
+"""Speaker-level role assignment for a two-person consultation (v1.7.0).
 
 When the recording has exactly two voices, both belong to the consultation.
 Their roles are decided from what each voice says over the whole recording,

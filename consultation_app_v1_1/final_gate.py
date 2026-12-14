@@ -1,4 +1,4 @@
-"""Final verification gate for a consultation record (v1.6.08-r9).
+"""Final verification gate for a consultation record (v1.7.0).
 
 Runs once, after every earlier stage, on the items that will be shown as the
 one-line record. It never writes new wording of its own:
@@ -10,13 +10,17 @@ one-line record. It never writes new wording of its own:
    is not reflected anywhere is added back in a shortened form of its own words.
 3. Merge: items that repeat the same values or the same statement are reduced
    to one.
+4. Dates: a relative date ("다음 달 말일") is written as the calendar date it
+   means, counted from the consultation day (Korea time).
 
 Only the selected transcript rows are used, so excluded speakers stay out.
 """
 
 from __future__ import annotations
 
+import calendar
 import re
+from datetime import datetime, timedelta, timezone
 
 from record_policy import normalize_amounts
 
@@ -54,8 +58,27 @@ RECORD_WORDS = set(
 )
 
 GENERIC = {
-    "안내", "예정", "진행", "결정", "요청", "관련", "상담", "내용", "여부", "처리", "완료",
-    "당일", "오늘", "고객", "민원인", "진술", "정확", "현재", "사유", "확인", "필요",
+    "안내",
+    "예정",
+    "진행",
+    "결정",
+    "요청",
+    "관련",
+    "상담",
+    "내용",
+    "여부",
+    "처리",
+    "완료",
+    "당일",
+    "오늘",
+    "고객",
+    "민원인",
+    "진술",
+    "정확",
+    "현재",
+    "사유",
+    "확인",
+    "필요",
 }
 
 
@@ -125,7 +148,7 @@ SENTENCE = re.compile(r"(?<=[.!?。])\s+|\n+")
 # Clause boundaries inside a sentence. The connective stays with the left
 # clause so its tense remains visible ("안 했고" -> "안 했").
 CLAUSE = re.compile(
-    r"(?:이고|이며)\s+|(?<=했|됐|었|았|되|하|시)고\s+|(?:테니까|는데|지만)\s+|,\s*그중\s+|\s+그중\s+"
+    r"(?:이고|이며)\s+|(?<=했|됐|었|았|되|하|시)고\s+|(?:테니까|는데|지만)\s+|(?<=책정되|계산되|산정되)면\s+|,\s*그중\s+|\s+그중\s+"
 )
 
 
@@ -206,13 +229,17 @@ def staff_completed(event, rows):
             if re.search(r"안\s*했|않았|못\s*했|하지\s*않|되지\s*않|없었", clause):
                 continue
             for match in re.finditer(pattern, clause):
-                tail = clause[match.end(): match.end() + 14]
+                tail = clause[match.end() : match.end() + 14]
                 if DONE_TAIL.search(tail) and not NEG_TAIL.search(tail):
                     return True
     return False
 
 
 def completion_claims(text):
+    parts = re.split(r"\s+및\s+|\s*,\s+", text)
+    if len(parts) > 1:
+        # "A 가능 안내 및 신청 접수": each joined part makes its own claim.
+        return set().union(*(completion_claims(part) for part in parts))
     if NOT_A_CLAIM.search(text):
         return set()
     events = {m[1] for m in CLAIM.finditer(text)}
@@ -225,7 +252,27 @@ def completion_claims(text):
 FUNCTION_WORDS = set(
     "통해 통한 위해 위한 대해 대한 따라 따른 관해 관한 인해 인한 함께 모두 다시 아직 이미 바로 먼저 각각 그대로 별도로 대신".split()
 )
-FUNCTION_PREFIX = ("않", "안", "하", "되", "했", "됐", "할", "될", "해", "돼", "받", "주", "드", "있", "없", "같", "보", "말", "알")
+FUNCTION_PREFIX = (
+    "않",
+    "안",
+    "하",
+    "되",
+    "했",
+    "됐",
+    "할",
+    "될",
+    "해",
+    "돼",
+    "받",
+    "주",
+    "드",
+    "있",
+    "없",
+    "같",
+    "보",
+    "말",
+    "알",
+)
 
 
 def unsupported_words(text, source_compact):
@@ -239,7 +286,11 @@ def unsupported_words(text, source_compact):
             continue
         if word in RECORD_WORDS or word in source_compact:
             continue
-        if any(word.startswith(w) or w.startswith(word) for w in RECORD_WORDS if len(w) >= 2):
+        if any(
+            word.startswith(w) or w.startswith(word)
+            for w in RECORD_WORDS
+            if len(w) >= 2
+        ):
             continue
         if word[:2] in source_compact:
             continue
@@ -254,15 +305,21 @@ HOLD = re.compile(
     r"^(?:신청·접수|발송|날짜|납부|금액|개월\s*수|처리|접수)\s*(?:상태\s*)?확인\s*필요$|"
     r"\[(?:금액|개월 수|날짜) 확인 필요\]"
 )
-CONDITIONAL = re.compile(r"(?:하|되|이|으|리|지|시)면(?:은)?\b|비교|견적|가정|경우|예시|때로|때는|배로")
+CONDITIONAL = re.compile(
+    r"(?:하|되|이|으|리|지|시)면(?:은)?\b|비교|견적|가정|경우|예시|때로|때는|배로"
+)
 INSTRUCTION = re.compile(r"주시면\s*되(?:세요|십니다|요)")
-ACCEPTED = re.compile(r"그\s*조건대로|그대로\s*(?:신청|접수)|그\s*금액으로|그렇게\s*(?:해|할)")
+ACCEPTED = re.compile(
+    r"그\s*조건대로|그대로\s*(?:신청|접수)|그\s*금액으로|그렇게\s*(?:해|할)"
+)
 STATUS_PHRASE = re.compile(
     r"없습니다|없었습니다|없어요|않았습니다|않았어요|안\s*했|안\s*나왔|그대로입니다|그대로예요|"
     r"기존\s*계좌|접수했|접수됐|접수합니다|출력했|발급했|변경\s*접수|심사\s*중|보류|미정|"
     r"확정\s*전|어려워요|어렵습니다|받지\s*않|진행했|드렸습니다"
 )
-CORRECTION = re.compile(r"잘못\s*(?:읽|말|안내)|아까\s*\S+\s*(?:이라고|라고)|정정해서|번복|틀렸")
+CORRECTION = re.compile(
+    r"잘못\s*(?:읽|말|안내)|아까\s*\S+\s*(?:이라고|라고)|정정해서|번복|틀렸"
+)
 LIST_MARK = re.compile(r"^(?:첫째|둘째|셋째|마지막으로)[,\s]+")
 DISCOURSE = re.compile(
     r"^(?:네|예|알겠습니다|그럼|그러면|아|좋습니다|말씀하신\s*부분을\s*확인하겠습니다)[.,!\s]+"
@@ -275,11 +332,20 @@ def record_style(clause):
     text = re.sub(r"[.。!?]+$", "", text).strip()
     text = re.sub(r"^(?:한\s+)?대략\s+", "약 ", text)
     text = re.sub(r"(원)\s*돈\b", r"\1", text)
+    text = re.sub(
+        r"^((?:약\s*)?[\d,]+\s*(?:만\s*)?(?:[\d,]+\s*)?원)\s*(?:정도\s*)?(납부\s*금액|납부\s*액|금액)(?:은|이)?\s*나오(?:시|세요|십니다|고)?$",
+        r"\2 \1",
+        text,
+    )
     rules = [
+        (r"나오시$|나오세요$|나옵니다$", "나옴"),
         (r"(?:해\s*)?주시면\s*되세요$", " 요청"),
         (r"르시$", "름"),
         (r"되세요$", "됨"),
-        (r"(?:해\s*)?드리겠습니다$|하겠습니다$|해\s*드릴게요$|할게요$|드릴게요$", " 예정"),
+        (
+            r"(?:해\s*)?드리겠습니다$|하겠습니다$|해\s*드릴게요$|할게요$|드릴게요$",
+            " 예정",
+        ),
         (r"드릴\s*예정입니다$|할\s*예정입니다$|예정입니다$", " 예정"),
         (r"했습니다$|했어요$|하였습니다$|했$", "함"),
         (r"됐습니다$|되었습니다$|됐어요$|됐$", "됨"),
@@ -310,7 +376,7 @@ DATE_EVENTS = {
     "이체": r"이체|입금|납부",
     "방문": r"방문|오시|올게|재방문",
     "연락": r"전화|연락|회신|문자",
-    "제출": r"제출|가져",
+    "제출": r"제출|가져|챙겨|지참|가지고|갖춰",
     "지급": r"지급",
     "출금": r"출금",
 }
@@ -319,7 +385,9 @@ DATE_EVENTS = {
 def date_event_ok(text, rows):
     """A date must keep the operation it was spoken with."""
     dates = {v for v in values(text) if v.startswith(("날짜", "상대일"))}
-    item_events = {name for name, pattern in DATE_EVENTS.items() if re.search(pattern, text)}
+    item_events = {
+        name for name, pattern in DATE_EVENTS.items() if re.search(pattern, text)
+    }
     if not dates or not item_events:
         return True
     for date in dates:
@@ -327,7 +395,9 @@ def date_event_ok(text, rows):
         for row in rows:
             for clause, _ in clauses(row["speech"]):
                 if date in values(clause):
-                    spoken |= {n for n, p in DATE_EVENTS.items() if re.search(p, clause)}
+                    spoken |= {
+                        n for n, p in DATE_EVENTS.items() if re.search(p, clause)
+                    }
         if spoken and not item_events & spoken:
             return False
     return True
@@ -372,8 +442,56 @@ def expand_long(entries):
     return out
 
 
+KST = timezone(timedelta(hours=9))
+WEEKDAYS = "월화수목금토일"
+
+
+def _month_shift(day, months):
+    index = day.year * 12 + day.month - 1 + months
+    return index // 12, index % 12 + 1
+
+
+def _month_end(year, month):
+    return calendar.monthrange(year, month)[1]
+
+
+def absolute_dates(text, today):
+    """Write relative dates as calendar dates counted from the consultation day."""
+
+    def month(match):
+        shift = {"이번": 0, "다음": 1, "다다음": 2}[match[1]]
+        year, number = _month_shift(today, shift)
+        day = match[2]
+        if day == "말일" or day == "말":
+            return f"{year}년 {number}월 말일"
+        day_number = int(re.sub(r"\D", "", day))
+        if not 1 <= day_number <= _month_end(year, number):
+            return match[0]
+        return f"{year}년 {number}월 {day_number}일"
+
+    def week(match):
+        shift = {"이번": 0, "다음": 1, "다다음": 2}[match[1]]
+        monday = today - timedelta(days=today.weekday()) + timedelta(weeks=shift)
+        target = monday + timedelta(days=WEEKDAYS.index(match[2]))
+        return f"{target.year}년 {target.month}월 {target.day}일({match[2]})"
+
+    def near(match):
+        target = today + timedelta(days={"내일": 1, "모레": 2}[match[1]])
+        return f"{target.year}년 {target.month}월 {target.day}일"
+
+    text = re.sub(
+        r"(다다음|이번|다음)\s*달\s*(말일|말(?!씀)|\d{1,2}\s*일)", month, text
+    )
+    text = re.sub(r"(다다음|이번|다음)\s*주\s*([월화수목금토일])요일", week, text)
+    text = re.sub(r"(?<![가-힣])(내일|모레)(?![가-힣])", near, text)
+    text = re.sub(r"(일)\s*(?:내로만|내로|이내로|안으로|안에|까지만)", r"\1까지", text)
+    return re.sub(r"이체\s*처리\s*요청", "이체 요청", text)
+
+
 def polarity(text):
-    if re.search(r"미(?:접수|신청|납부|처리|완료)|않|없|안\s*함|안\s*했|불가|어려", text):
+    if re.search(
+        r"미(?:접수|신청|납부|처리|완료)|않|없|안\s*함|안\s*했|불가|어려", text
+    ):
         return "neg"
     if re.search(r"예정|하기로|하겠|드릴|까지", text):
         return "plan"
@@ -383,7 +501,7 @@ def polarity(text):
 # ---------------------------------------------------------------- gate
 
 
-def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
+def gate_entries(entries, sources, evidence=None, *, is_complaint=False, today=None):
     """Return (entries, warnings). ``entries`` are {"text", "fields"} dicts in
     display order. ``evidence`` (field -> quotes) receives quotes for restored
     items so that the evidence panel can show them."""
@@ -391,9 +509,12 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
     all_speech = " ".join(row["speech"] for row in rows)
     source_compact = re.sub(r"\s+", "", all_speech)
     source_values = values(all_speech)
-    customer_compact = re.sub(
-        r"\s+", "", " ".join(r["speech"] for r in rows if r["role"] == "customer")
-    ) or source_compact
+    customer_compact = (
+        re.sub(
+            r"\s+", "", " ".join(r["speech"] for r in rows if r["role"] == "customer")
+        )
+        or source_compact
+    )
     warnings = []
     kept = []
     removed = {"claim": 0, "value": 0, "word": 0, "label": 0}
@@ -425,12 +546,29 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
             for row in rows:
                 if row["role"] != "staff":
                     continue
-                source_clause = next((c for c, _ in clauses(row["speech"]) if own <= values(c)), None)
+                source_clause = next(
+                    (c for c, _ in clauses(row["speech"]) if own <= values(c)), None
+                )
                 if source_clause:
                     entry = {**entry, "text": record_style(source_clause)}
                     text = entry["text"]
                     break
-        statement = text.startswith("불만 사유") or "진술" in text or "request" in fields
+        statement = (
+            text.startswith("불만 사유") or "진술" in text or "request" in fields
+        )
+        parts = re.split(r"\s+및\s+", text)
+        if not statement and len(parts) > 1:
+            sound = [
+                part
+                for part in parts
+                if all(
+                    staff_completed(event, rows) for event in completion_claims(part)
+                )
+            ]
+            if sound and len(sound) < len(parts):
+                removed["claim"] += 1
+                text = " 및 ".join(sound)
+                entry = {**entry, "text": text}
         claims = set() if statement else completion_claims(text)
         if any(not staff_completed(event, rows) for event in claims):
             removed["claim"] += 1
@@ -439,7 +577,9 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
             removed["claim"] += 1
             continue
         if text.startswith("불만 사유"):
-            body = re.sub(r"^불만\s*사유\s*[:：]\s*(?:민원인\s*진술\s*[—-]\s*)?", "", text)
+            body = re.sub(
+                r"^불만\s*사유\s*[:：]\s*(?:민원인\s*진술\s*[—-]\s*)?", "", text
+            )
             if unsupported_words(body, customer_compact):
                 removed["word"] += 1
                 continue
@@ -457,7 +597,12 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
     )
     restored = 0
     insert_at = next(
-        (i for i, e in enumerate(kept) if set(e.get("fields", [])) & {"category", "follow_up", "uncertainties", "complaint_reason"}),
+        (
+            i
+            for i, e in enumerate(kept)
+            if set(e.get("fields", []))
+            & {"category", "follow_up", "uncertainties", "complaint_reason"}
+        ),
         len(kept),
     )
     for row in rows:
@@ -466,7 +611,10 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
         for clause, sentence in clauses(row["speech"]):
             if clause.rstrip().endswith("?") or CORRECTION.search(sentence):
                 continue
-            if re.search(r"(?:가능하세요|하시겠어요|할까요|인가요|나요|세요)\??$", clause.strip(" .")) and not INSTRUCTION.search(clause):
+            if re.search(
+                r"(?:가능하세요|하시겠어요|할까요|인가요|나요|세요)\??$",
+                clause.strip(" ."),
+            ) and not INSTRUCTION.search(clause):
                 continue
             clause_values = values(clause)
             listed = bool(LIST_MARK.match(clause))
@@ -475,7 +623,9 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
                 continue
             current = line_text()
             current_values = values(current)
-            conditional = bool(CONDITIONAL.search(clause)) and not INSTRUCTION.search(clause)
+            conditional = bool(CONDITIONAL.search(clause)) and not INSTRUCTION.search(
+                clause
+            )
             if clause_values:
                 missing = clause_values - current_values
                 if not missing:
@@ -490,11 +640,19 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
                     host = None
                     if surface:
                         # Prefer the item holding the value spoken right after it.
-                        after = sentence[sentence.find(surface[0]) + len(surface[0]):]
-                        for candidate in re.finditer(r"(?:\d[\d,]*\s*만\s*)?\d[\d,]*\s*(?:원|개월|회)", after):
+                        after = sentence[sentence.find(surface[0]) + len(surface[0]) :]
+                        for candidate in re.finditer(
+                            r"(?:\d[\d,]*\s*만\s*)?\d[\d,]*\s*(?:원|개월|회)", after
+                        ):
                             wanted = values(candidate[0])
                             host = next(
-                                (e for e in kept if wanted and wanted <= values(e["text"]) and e.get("fields") != ["category"]),
+                                (
+                                    e
+                                    for e in kept
+                                    if wanted
+                                    and wanted <= values(e["text"])
+                                    and e.get("fields") != ["category"]
+                                ),
                                 None,
                             )
                             if host is not None:
@@ -510,7 +668,11 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
                     hit = sum(1 for w in words if w in compact or w[:2] in compact)
                     if hit / len(words) >= 0.6 and (
                         polarity(clause) != "neg"
-                        or any(polarity(e["text"]) == "neg" and set(stems(e["text"])) & set(words) for e in kept)
+                        or any(
+                            polarity(e["text"]) == "neg"
+                            and set(stems(e["text"])) & set(words)
+                            for e in kept
+                        )
                     ):
                         continue
                 if conditional:
@@ -518,15 +680,23 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
             text = record_style(clause)
             if len(text) < 4:
                 continue
-            kept.insert(insert_at, {"text": text, "fields": ["action"], "restored": True})
+            kept.insert(
+                insert_at, {"text": text, "fields": ["action"], "restored": True}
+            )
             insert_at += 1
             restored += 1
-            if evidence is not None and row["line"] not in evidence.setdefault("action", []):
+            if evidence is not None and row["line"] not in evidence.setdefault(
+                "action", []
+            ):
                 evidence["action"].append(row["line"])
 
     # ------------------------------------------------ release resolved holds
     if any(e.get("hold") for e in kept):
-        kept = [e for e in kept if not e.get("hold") or not hold_resolved(e["text"], kept, rows)]
+        kept = [
+            e
+            for e in kept
+            if not e.get("hold") or not hold_resolved(e["text"], kept, rows)
+        ]
 
     # ------------------------------------------------ merge repeats
     merged = 0
@@ -553,18 +723,31 @@ def gate_entries(entries, sources, evidence=None, *, is_complaint=False):
             if changed:
                 break
 
+    today = today or datetime.now(KST).date()
+    for entry in result:
+        if entry.get("fields") != ["category"]:
+            entry["text"] = absolute_dates(entry["text"], today)
+
     if removed["claim"]:
-        warnings.append("원문에서 완료되지 않은 처리를 완료로 적은 문구를 제외했습니다.")
+        warnings.append(
+            "원문에서 완료되지 않은 처리를 완료로 적은 문구를 제외했습니다."
+        )
     if removed["value"] or removed["word"]:
         warnings.append("원문에 없는 수치나 표현이 들어간 문구를 제외했습니다.")
     if restored:
-        warnings.append("직원 발언에서 빠진 수치·처리 상태를 원문 표현으로 보완했습니다. 확인해 주세요.")
+        warnings.append(
+            "직원 발언에서 빠진 수치·처리 상태를 원문 표현으로 보완했습니다. 확인해 주세요."
+        )
     return result, warnings
 
 
 def _protected(entry, result):
     fields = entry.get("fields", [])
-    return (result and entry is result[0] and "visit_status" in fields) or fields == ["category"] or entry["text"].startswith("불만 사유")
+    return (
+        (result and entry is result[0] and "visit_status" in fields)
+        or fields == ["category"]
+        or entry["text"].startswith("불만 사유")
+    )
 
 
 def _absorb(keeper, dropped):
@@ -578,8 +761,11 @@ SYNONYM = {"선택": "결정", "희망": "요청"}
 
 def _content(text):
     return {
-        SYNONYM.get(w, w) for w in stems(text)
-        if w not in GENERIC and w not in FUNCTION_WORDS and not w.startswith(FUNCTION_PREFIX)
+        SYNONYM.get(w, w)
+        for w in stems(text)
+        if w not in GENERIC
+        and w not in FUNCTION_WORDS
+        and not w.startswith(FUNCTION_PREFIX)
     }
 
 
@@ -587,6 +773,37 @@ def _redundant(a, b):
     """True when ``a`` adds nothing that ``b`` does not already state."""
     if "request" in a.get("fields", []) and "request" not in b.get("fields", []):
         return False
+    same_values = bool(values(a["text"])) and values(a["text"]) == values(b["text"])
+    if same_values and a["text"] != b["text"]:
+        # Same figure twice ("최대 119개월 가능" / "가능 개월 수는 119개월"):
+        # keep the item that says more.
+        noise = re.compile(r"^(?:개월|원|회|수(?:는|가|를)?)$")
+        words = {
+            e["text"]: {w for w in _content(e["text"]) if not noise.match(w)}
+            for e in (a, b)
+        }
+        if bool(a.get("restored")) != bool(b.get("restored")):
+            # A restored wording yields to the model's own item that covers it.
+            restored, kept = (a, b) if a.get("restored") else (b, a)
+            kept_compact = re.sub(r"\s+", "", kept["text"])
+            if words[restored["text"]] and all(
+                w in kept_compact or w[:2] in kept_compact
+                for w in words[restored["text"]]
+            ):
+                return a is restored
+        short, long_ = sorted(
+            (a, b), key=lambda e: (len(words[e["text"]]), len(e["text"]))
+        )
+        long_compact = re.sub(r"\s+", "", long_["text"])
+        qualifiers = [q for q in ("최대", "최소", "현재", "예상") if q in short["text"]]
+        if (
+            words[short["text"]]
+            and all(q in long_["text"] for q in qualifiers)
+            and all(
+                w in long_compact or w[:2] in long_compact for w in words[short["text"]]
+            )
+        ):
+            return a is short and not (a.get("fields") and "request" in a["fields"])
     for word in ("최대", "최소", "현재", "예상"):
         if word in a["text"] and word not in b["text"]:
             return False
@@ -595,7 +812,9 @@ def _redundant(a, b):
     va, vb = values(a["text"]), values(b["text"])
     ca, cb = _content(a["text"]), _content(b["text"])
     compact_b = re.sub(r"\s+", "", b["text"])
-    extra = {w for w in ca if w not in cb and w not in compact_b and w[:2] not in compact_b}
+    extra = {
+        w for w in ca if w not in cb and w not in compact_b and w[:2] not in compact_b
+    }
     if va and va == vb and ca and cb:
         overlap = len(ca & cb) / len(ca | cb)
         if overlap >= 0.5 and polarity(a["text"]) == polarity(b["text"]):
@@ -603,7 +822,9 @@ def _redundant(a, b):
                 return True
             if b.get("restored") and not a.get("restored"):
                 return False
-            return len(a["text"]) < len(b["text"]) or (len(a["text"]) == len(b["text"]) and a is not b)
+            return len(a["text"]) < len(b["text"]) or (
+                len(a["text"]) == len(b["text"]) and a is not b
+            )
     if va:
         if not va <= vb or extra:
             return False
@@ -616,7 +837,12 @@ def _redundant(a, b):
         return not extra and bool(ca) and polarity(a["text"]) == polarity(b["text"])
     if polarity(a["text"]) != polarity(b["text"]):
         return False
-    if a.get("restored") and not b.get("restored") and ca and len(ca & cb) / len(ca) >= 0.6:
+    if (
+        a.get("restored")
+        and not b.get("restored")
+        and ca
+        and len(ca & cb) / len(ca) >= 0.6
+    ):
         return True
     if not ca or extra:
         return False
@@ -642,7 +868,9 @@ def hold_resolved(text, kept, rows):
         staff_values = set()
         for row in rows:
             if row["role"] == "staff":
-                staff_values |= {v for v in values(row["speech"]) if v.startswith("날짜")}
+                staff_values |= {
+                    v for v in values(row["speech"]) if v.startswith("날짜")
+                }
         return staff_values <= values(joined)
     if "납부" in text:
         return bool(re.search(r"납부", joined))

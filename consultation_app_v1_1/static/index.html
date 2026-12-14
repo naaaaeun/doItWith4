@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>상담이음</title><link rel="stylesheet" href="/static/style.css?v=1.6.08-fact-flow-08-r9-gate"></head>
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>상담이음</title><link rel="stylesheet" href="/static/style.css?v=1.7.0-release"></head>
 <body>
 <header><a class="brand" href="/">◈ 상담이음</a><span class="muted">상담 음성을 한 줄의 기록으로</span><small id="apiState">서버 연결 확인 중</small></header>
 <main>
@@ -40,8 +40,8 @@
 <details id="evidenceBox"><summary>초안의 근거 발언</summary><div id="evidence"></div></details>
 </details>
 </section>
-<section class="card result"><div id="historyPanel"><div class="panel-head"><h2>상담이력</h2></div><div class="output-editor"><div id="outputPreview" class="output-preview" aria-hidden="true"></div><textarea id="output" rows="6" aria-label="상담이력과 해시태그" placeholder="본인내방 / 주요 상담 내용 / 안내·처리 내용 / 문의 유형 / 후속 일정"></textarea></div><div id="historyEvidence" class="history-evidence" hidden></div><div class="result-actions"><span class="note">상담이력과 해시태그를 함께 복사합니다.</span><button id="reset" class="danger" type="button">모두 지우기</button><button id="copy" class="primary" disabled>상담이력 복사</button></div></div></section>
+<section class="card result"><div id="historyPanel"><div class="panel-head"><h2>상담이력</h2><button id="reset" class="danger small-button" type="button">모두 지우기</button></div><div id="historyView" class="history-view"><div id="historyItems" class="history-items"><span class="muted">상담이력을 생성하면 항목을 눌러 근거 발언을 확인할 수 있습니다.</span></div><div id="historyTags" class="history-tags"></div></div><div id="historyEditor" class="output-editor" hidden><div id="outputPreview" class="output-preview" aria-hidden="true"></div><textarea id="output" rows="6" aria-label="상담이력과 해시태그" placeholder="본인내방 / 주요 상담 내용 / 안내·처리 내용 / 문의 유형 / 후속 일정"></textarea></div><div id="historyEvidence" class="history-evidence" hidden></div><p class="ai-notice">AI가 작성한 초안입니다. 항목을 눌러 근거 발언과 대조한 뒤 등록해 주세요.</p><div class="result-actions"><span id="draftMeta" class="note"></span><button id="edit" type="button">수정하기</button><button id="copy" class="primary" disabled>상담이력 복사</button></div></div></section>
 </div>
 <div id="status" role="status" aria-live="polite" hidden></div>
-</main><script src="/static/app.js?v=1.6.08-fact-flow-08-r9-gate"></script>
+</main><script src="/static/app.js?v=1.7.0-release"></script>
 </body></html>
