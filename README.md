@@ -260,7 +260,7 @@ Google Forms를 통해 수집한 사용자 의견을 분석하고, 실제 서비
 * **음성인식 및 화자 분리:** NAVER CLOVA Speech API
 * **AI 연동:** OpenAI GPT API (프롬프트 기반 상담이력 생성)
 * **보안:** 접근 코드 인증, API 사용량 제한, 서버 환경변수를 통한 API 키 관리, 보안 응답 헤더 및 세션 보호
-<div align="center">
+
 
 
 ## Acknowledgments
@@ -281,7 +281,7 @@ Google Forms를 통해 수집한 사용자 의견을 분석하고, 실제 서비
 ### 라이선스
 
 이 프로젝트는 [라이선스명](./LICENSE)에 따라 배포됩니다.
-
+<div align="center">
 ---
 
 ### 💙 상담과 기록을 잇다, 상담e음 💙
