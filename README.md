@@ -275,7 +275,7 @@ Google Forms를 통해 수집한 사용자 의견을 분석하고, 실제 서비
 | --- | --- | --- |
 | 김재윤 | 산업융합학부 정보공학전공 | ki4ho4@hanyang.ac.kr |
 | 김혜연 | 산업융합학부 정보공학전공 | hyhy0102@hanyang.ac.kr |
-| 이나은 | 산업융합학부 정보공학전공 | naeun@hanyang.ac.kr |
+| 이나은 | 산업융합학부 정보공학전공 | ny1223@hanyang.ac.kr |
 | 이용미 | 산업융합학부 정보공학전공 | yongmi@hanyang.ac.kr |
 
 ### 라이선스
