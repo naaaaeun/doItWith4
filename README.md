@@ -283,3 +283,24 @@ Google Forms를 통해 수집한 사용자 의견을 분석하고, 실제 서비
 [![MIT License](https://img.shields.io/badge/License-MIT-82AA27?style=for-the-badge)](./LICENSE)
 
 </div>
+
+
+## Acknowledgments
+
+이 프로젝트는 2026학년도 2학기 한양대학교 산업융합학부
+「인간-인공지능협업제품서비스설계」 수업(담당 교수 정철현 (inbass@hanyang.ac.kr))의
+팀 프로젝트 결과물입니다.
+
+### 저작자
+
+| 이름 | 소속 학과 | 이메일 |
+| --- | --- | --- |
+| 김재윤 | 산업융합학부 정보공학전공 | ki4ho4@hanyang.ac.kr |
+| 김혜연 | 산업융합학부 정보공학전공 | hyhy0102@hanyang.ac.kr |
+| 이나은 | 산업융합학부 정보공학전공 | naeun@hanyang.ac.kr |
+| 이용미 | 산업융합학부 정보공학전공 | yongmi@hanyang.ac.kr |
+
+### 라이선스
+
+이 프로젝트는 [라이선스명](./LICENSE)에 따라 배포됩니다.
+
