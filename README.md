@@ -121,7 +121,7 @@
 
 <div align="center">
 
-[![상담e음 시연 영상](https://youtu.be/Yk0Eh_fZ9L0?si=m5YVE7PYo2LIZgjW/hqdefault.jpg)](https://youtu.be/Yk0Eh_fZ9L0?si=m5YVE7PYo2LIZgjW)
+[![상담e음 시연 영상](https://img.youtube.com/vi/Yk0Eh_fZ9L0/hqdefault.jpg)](https://youtu.be/Yk0Eh_fZ9L0)
 
 **이미지를 클릭하면 시연 영상으로 이동합니다.**
 
