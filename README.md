@@ -12,7 +12,7 @@
 ![CLOVA Speech](https://img.shields.io/badge/NAVER-CLOVA%20Speech-201B73?style=for-the-badge)
 
 [![서비스 체험](https://img.shields.io/badge/서비스_체험-4E7814?style=for-the-badge&logo=render&logoColor=white)](https://doitwith4-clova.onrender.com/)
-[![시연 영상](https://img.shields.io/badge/시연_영상-C76700?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/9S_OCuL7B3I)
+[![시연 영상](https://img.shields.io/badge/시연_영상-C76700?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/Yk0Eh_fZ9L0?si=m5YVE7PYo2LIZgjW)
 
 한양대학교 생성형 AI 개발 · 사랑해조💙 (4조)
 
@@ -121,7 +121,7 @@
 
 <div align="center">
 
-[![상담e음 시연 영상](https://img.youtube.com/vi/9S_OCuL7B3I/hqdefault.jpg)](https://youtu.be/9S_OCuL7B3I)
+[![상담e음 시연 영상](https://youtu.be/Yk0Eh_fZ9L0?si=m5YVE7PYo2LIZgjW/hqdefault.jpg)](https://youtu.be/Yk0Eh_fZ9L0?si=m5YVE7PYo2LIZgjW)
 
 **이미지를 클릭하면 시연 영상으로 이동합니다.**
 
@@ -228,7 +228,7 @@ Google Forms를 통해 수집한 사용자 의견을 분석하고, 실제 서비
 | 설문조사 | Google Forms를 활용한 사용자 의견 및 개선사항 수집 |
 | 마스코트 제작 | 상담e음을 친근하게 소개하고 사용자의 관심을 유도하기 위한 자체 마스코트 [이음이](https://github.com/user-attachments/assets/1b6e18b4-1a7b-4f90-9fea-27cf3d1cad2a) 제작 |
 
-📂 [홍보 자료 모아보기](./Promo) · 📱 [숏폼 홍보 영상](https://youtube.com/shorts/kdBMFgR0ioA) · 🎬 [시연 영상](https://youtu.be/9S_OCuL7B3I) · 📝 [사용자 설문조사](https://docs.google.com/forms/d/10_-XtTuWJMy5IV9gcXb3j6vdkEADxBupwzMMN4eYQsY/viewform)
+📂 [홍보 자료 모아보기](./Promo) · 📱 [숏폼 홍보 영상](https://youtube.com/shorts/kdBMFgR0ioA) · 🎬 [시연 영상](https://youtu.be/Yk0Eh_fZ9L0?si=m5YVE7PYo2LIZgjW) · 📝 [사용자 설문조사](https://docs.google.com/forms/d/10_-XtTuWJMy5IV9gcXb3j6vdkEADxBupwzMMN4eYQsY/viewform)
 
 ### 설문조사 결과
 
@@ -314,7 +314,7 @@ Google Forms를 통해 수집한 사용자 의견을 분석하고, 실제 서비
 한양대학교 생성형 AI 개발 4조
 
 [![서비스 체험](https://img.shields.io/badge/서비스_체험-201B73?style=for-the-badge)](https://doitwith4-clova.onrender.com/)
-[![시연 영상](https://img.shields.io/badge/시연_영상-F08300?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/9S_OCuL7B3I)
+[![시연 영상](https://img.shields.io/badge/시연_영상-F08300?style=for-the-badge&logo=youtube&logoColor=white)](https://youtu.be/Yk0Eh_fZ9L0?si=m5YVE7PYo2LIZgjW)
 [![MIT License](https://img.shields.io/badge/License-MIT-82AA27?style=for-the-badge)](./LICENSE)
 
 </div>
